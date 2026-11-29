@@ -428,7 +428,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_28_000001) do
     t.index ["detected_at"], name: "index_weather_alert_signals_on_detected_at"
     t.index ["previous_observation_id"], name: "weather_signal_previous"
     t.index ["weather_alert_observation_id"], name: "weather_signal_observation_unique", unique: true
-    t.check_constraint "signal_type::text = ANY (ARRAY['issued'::character varying::text, 'updated'::character varying::text, 'corrected'::character varying::text, 'cancelled'::character varying::text, 'material_content_changed'::character varying::text])", name: "weather_signal_type_valid"
+    t.check_constraint "signal_type::text = ANY (ARRAY['issued'::character varying, 'updated'::character varying, 'corrected'::character varying, 'cancelled'::character varying, 'material_content_changed'::character varying]::text[])", name: "weather_signal_type_valid"
   end
 
   create_table "weather_forecast_observations", force: :cascade do |t|
