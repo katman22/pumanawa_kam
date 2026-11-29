@@ -13,8 +13,8 @@ module Noaa
       end
 
       def test_inline_section_bodies_with_legacy_and_metadata_headings
-        ["", ", arbitrary metadata"].each do |metadata|
-          ["\n", "\r\n"].each do |newline|
+        [ "", ", arbitrary metadata" ].each do |metadata|
+          [ "\n", "\r\n" ].each do |newline|
             text = <<~PRODUCT.gsub("\n", newline)
               .KEY MESSAGES#{metadata}...
               Heavy rain expected.

@@ -34,7 +34,7 @@ class ForecastPeriodSelectionTest < ActionDispatch::SystemTestCase
     end
     hourly = lambda do |*|
       hourly_calls += 1
-      ServiceResult.new(success: true, value: { "periods" => [period.merge(startTime: "2026-10-11T18:00:00-06:00")] })
+      ServiceResult.new(success: true, value: { "periods" => [ period.merge(startTime: "2026-10-11T18:00:00-06:00") ] })
     end
     Weather::HourlyForecaster.stub :call, hourly do
       Weather::AlertsForecaster.stub :call, alerts do
