@@ -1,5 +1,7 @@
 # app/models/resort.rb
 class Resort < ApplicationRecord
+  has_many :resort_snotel_stations, dependent: :destroy
+  has_many :snotel_stations, through: :resort_snotel_stations
   has_many :resort_filters, dependent: :destroy
   has_many :parking_profiles, dependent: :destroy
   has_many :cameras, inverse_of: :resort, dependent: :destroy

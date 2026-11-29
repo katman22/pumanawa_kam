@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_04_000001) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_28_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -217,6 +217,16 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_04_000001) do
     t.index ["resort_id"], name: "index_resort_filters_on_resort_id"
   end
 
+  create_table "resort_snotel_stations", force: :cascade do |t|
+    t.bigint "resort_id", null: false
+    t.bigint "snotel_station_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["resort_id", "snotel_station_id"], name: "index_resort_snotel_station_unique", unique: true
+    t.index ["resort_id"], name: "index_resort_snotel_stations_on_resort_id"
+    t.index ["snotel_station_id"], name: "index_resort_snotel_stations_on_snotel_station_id"
+  end
+
   create_table "resort_weather_monitors", force: :cascade do |t|
     t.bigint "resort_id", null: false
     t.string "provider", default: "noaa", null: false
@@ -259,6 +269,49 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_04_000001) do
     t.datetime "updated_at", null: false
     t.index ["resort_name"], name: "index_resorts_on_resort_name", unique: true
     t.index ["slug"], name: "index_resorts_on_slug", unique: true
+  end
+
+  create_table "snotel_station_acquisitions", force: :cascade do |t|
+    t.bigint "snotel_station_id", null: false
+    t.boolean "enabled", default: false, null: false
+    t.datetime "next_check_at"
+    t.datetime "last_attempt_at"
+    t.datetime "last_success_at"
+    t.datetime "last_error_at"
+    t.string "last_error_code"
+    t.integer "consecutive_failures", default: 0, null: false
+    t.integer "cadence_seconds"
+    t.integer "overlap_seconds"
+    t.datetime "covered_from_at"
+    t.datetime "covered_through_at"
+    t.integer "lock_version", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["enabled", "next_check_at"], name: "index_snotel_acquisitions_due"
+    t.index ["snotel_station_id"], name: "index_snotel_station_acquisitions_on_snotel_station_id", unique: true
+    t.check_constraint "cadence_seconds IS NULL OR cadence_seconds > 0", name: "snotel_acquisition_cadence_positive"
+    t.check_constraint "consecutive_failures >= 0", name: "snotel_acquisition_failures_nonnegative"
+    t.check_constraint "covered_from_at IS NULL AND covered_through_at IS NULL OR covered_from_at IS NOT NULL AND covered_through_at IS NOT NULL AND covered_from_at <= covered_through_at", name: "snotel_acquisition_coverage_order"
+    t.check_constraint "overlap_seconds IS NULL OR overlap_seconds >= 0", name: "snotel_acquisition_overlap_nonnegative"
+  end
+
+  create_table "snotel_stations", force: :cascade do |t|
+    t.string "station_triplet", null: false
+    t.string "name"
+    t.decimal "latitude", precision: 10, scale: 7
+    t.decimal "longitude", precision: 10, scale: 7
+    t.decimal "elevation_feet", precision: 10, scale: 2
+    t.integer "data_timezone_offset_minutes"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "metadata_verified_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["station_triplet"], name: "index_snotel_stations_on_station_triplet", unique: true
+    t.check_constraint "data_timezone_offset_minutes IS NULL OR data_timezone_offset_minutes >= '-720'::integer AND data_timezone_offset_minutes <= 840", name: "snotel_station_offset_range"
+    t.check_constraint "jsonb_typeof(metadata) = 'object'::text", name: "snotel_station_metadata_object"
+    t.check_constraint "latitude IS NULL OR latitude >= '-90'::integer::numeric AND latitude <= 90::numeric", name: "snotel_station_latitude_range"
+    t.check_constraint "longitude IS NULL OR longitude >= '-180'::integer::numeric AND longitude <= 180::numeric", name: "snotel_station_longitude_range"
+    t.check_constraint "station_triplet::text ~ '^[^:[:space:]]+:[A-Z]{2}:SNTL$'::text", name: "snotel_station_triplet_format"
   end
 
   create_table "subscriptions", force: :cascade do |t|
@@ -526,8 +579,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_04_000001) do
   add_foreign_key "parking_profiles", "resorts"
   add_foreign_key "receipts", "users"
   add_foreign_key "resort_filters", "resorts"
+  add_foreign_key "resort_snotel_stations", "resorts"
+  add_foreign_key "resort_snotel_stations", "snotel_stations"
   add_foreign_key "resort_weather_monitors", "resorts"
   add_foreign_key "resort_weather_monitors", "weather_forecast_observations", column: "current_forecast_observation_id"
+  add_foreign_key "snotel_station_acquisitions", "snotel_stations"
   add_foreign_key "subscriptions", "users"
   add_foreign_key "weather_alert_signal_resorts", "resorts"
   add_foreign_key "weather_alert_signal_resorts", "weather_alert_signals"
