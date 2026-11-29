@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 ENV["RAILS_ENV"] = "test"
 require_relative "../../config/environment"
 require "minitest/autorun"
@@ -6,15 +7,15 @@ require "minitest/mock"
 require "action_dispatch/system_test_case"
 
 class DualForecastSelectionTest < ActionDispatch::SystemTestCase
-  driven_by :selenium, using: :headless_chrome, screen_size: [1400, 1000]
+  driven_by :selenium, using: :headless_chrome, screen_size: [ 1400, 1000 ]
 
   def test_independent_period_selection_and_failure_preserve_other_side
     period = { name: "Tonight", detailedForecast: "Clear overnight.", temperature: 36, temperatureUnit: "F", shortForecast: "Clear" }
     calls = 0
-    geocoder = ->(*) { ServiceResult.new(success: true, value: [{ name: "Brighton", lat: 40.5986, lng: -111.5845, country_code: "us" }]) }
+    geocoder = ->(*) { ServiceResult.new(success: true, value: [ { name: "Brighton", lat: 40.5986, lng: -111.5845, country_code: "us" } ]) }
     forecast = lambda do |*|
       calls += 1
-      ServiceResult.new(success: true, value: { "forecasts" => [period, period.merge(name: "Tomorrow", detailedForecast: "Rain tomorrow.")] })
+      ServiceResult.new(success: true, value: { "forecasts" => [ period, period.merge(name: "Tomorrow", detailedForecast: "Rain tomorrow.") ] })
     end
     Google::GeoLocate.stub :call, geocoder do
       Weather::Forecaster.stub :call, forecast do

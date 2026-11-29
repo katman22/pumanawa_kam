@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 ENV["RAILS_ENV"] = "test"
 require_relative "../../../../config/environment"
 require "minitest/autorun"
@@ -10,7 +11,7 @@ class NoaaHourlyForecastTest < Minitest::Test
     daily = { "name" => "Tonight", "number" => 1, "startTime" => "2026-10-11T18:00:00-06:00", "temperature" => 36, "temperatureUnit" => "F", "icon" => "https://example.test/icon?size=medium", "shortForecast" => "Clear", "detailedForecast" => "Clear tonight." }
     hourly = { "properties" => { "periods" => Array.new(120) { |index| daily.merge("name" => "", "number" => index + 1, "detailedForecast" => "", "probabilityOfPrecipitation" => { "value" => 0 }, "relativeHumidity" => { "value" => 70 }) } } }
     service.stub :noaa_response, { "properties" => { "forecastHourly" => "https://example.test/hourly" } } do
-      service.stub :forecast_response, { "properties" => { "periods" => [daily] } } do
+      service.stub :forecast_response, { "properties" => { "periods" => [ daily ] } } do
         service.stub :hourly_data, hourly do
           result = service.call
           assert result.success?

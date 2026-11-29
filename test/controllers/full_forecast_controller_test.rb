@@ -169,7 +169,7 @@ class FullForecastControllerTest < ActionDispatch::IntegrationTest
 
   def test_alerts_render_count_and_escaped_details
     alerts = Minitest::Mock.new
-    alerts.expect :call, ServiceResult.new(success: true, value: { "alerts" => [{ headline: "Winter warning", description: "<script>unsafe</script>", instruction: "Stay indoors.", severity: "Severe" }] }), [ "noaa", "40.5986", "-111.5845" ]
+    alerts.expect :call, ServiceResult.new(success: true, value: { "alerts" => [ { headline: "Winter warning", description: "<script>unsafe</script>", instruction: "Stay indoors.", severity: "Severe" } ] }), [ "noaa", "40.5986", "-111.5845" ]
     get_full_with_discussion(ServiceResult.new(success: true, value: {}), alerts: alerts)
     alerts.verify
     assert_select "#forecast-tab-alerts", "Alerts (1)"
@@ -185,11 +185,11 @@ class FullForecastControllerTest < ActionDispatch::IntegrationTest
   end
 
   def test_alert_text_reflows_wrapped_lines_and_preserves_paragraphs
-    alerts = ServiceResult.new(success: true, value: { "alerts" => [{
+    alerts = ServiceResult.new(success: true, value: { "alerts" => [ {
       headline: "Winter warning",
       description: "Snow is\nexpected.\n\nTravel may be\ndifficult.",
       instruction: "Stay\r\nindoors.\r\n \r\nAvoid <b>travel</b>."
-    }] })
+    } ] })
     get_full_with_discussion(ServiceResult.new(success: true, value: {}), alerts: alerts)
     assert_select ".forecast-full-alert p", text: "Snow is expected.\n\nTravel may be difficult."
     assert_select ".forecast-full-alert p", text: "Stay indoors.\n\nAvoid <b>travel</b>."
@@ -197,7 +197,7 @@ class FullForecastControllerTest < ActionDispatch::IntegrationTest
   end
 
   def test_alert_failure_and_exception_preserve_other_panels
-    [ServiceResult.new(success: false, value: "Unavailable"), ->(*) { raise Timeout::Error }].each do |alerts|
+    [ ServiceResult.new(success: false, value: "Unavailable"), ->(*) { raise Timeout::Error } ].each do |alerts|
       get_full_with_discussion(ServiceResult.new(success: true, value: { short_term: "Summary intact" }), alerts: alerts)
       assert_select ".forecast-full-alerts p", "Weather alerts are currently unavailable."
       assert_select ".forecast-full-summary p", "Summary intact"
@@ -215,7 +215,7 @@ class FullForecastControllerTest < ActionDispatch::IntegrationTest
     get_full_with_discussion(ServiceResult.new(success: true, value: { short_term: "Summary", long_range: "Details" }))
     @hourly_result.verify
     assert_select "[data-forecast-tabs-target='tab']" do |tabs|
-      assert_equal ["Forecast Periods", "Hourly", "Discussion", "Alerts"], tabs.map(&:text)
+      assert_equal [ "Forecast Periods", "Hourly", "Discussion", "Alerts" ], tabs.map(&:text)
     end
     assert_select "#forecast-tab-hourly[aria-controls='forecast-panel-hourly']", count: 1
     assert_select "#forecast-panel-hourly[aria-labelledby='forecast-tab-hourly']", count: 1
@@ -236,7 +236,7 @@ class FullForecastControllerTest < ActionDispatch::IntegrationTest
     @hourly_result.expect :call, ServiceResult.new(success: true, value: [
       { startTime: "2026-10-12T00:00:00+00:00", temperature: 5, temperatureUnit: "C", windDirection: "N", windSpeed: "3 m/s", relativeHumidity: { value: 80 } }
     ]), [ "openweather", "40.5986", "-111.5845" ]
-    Weather::Forecaster.stub :call, ServiceResult.new(success: true, value: [@period]) do
+    Weather::Forecaster.stub :call, ServiceResult.new(success: true, value: [ @period ]) do
       Weather::DiscussionForecaster.stub :call, ServiceResult.new(success: true, value: {}) do
         get forecast_full_path, params: @params
       end
@@ -249,9 +249,9 @@ class FullForecastControllerTest < ActionDispatch::IntegrationTest
   end
 
   def test_hourly_failure_exception_and_unexpected_payload_preserve_other_panels
-    [ServiceResult.new(success: false, value: "Unavailable"), ->(*) { raise Timeout::Error }, ServiceResult.new(success: true, value: {})].each do |result|
+    [ ServiceResult.new(success: false, value: "Unavailable"), ->(*) { raise Timeout::Error }, ServiceResult.new(success: true, value: {}) ].each do |result|
       @hourly_result = result
-      get_full_with_discussion(ServiceResult.new(success: true, value: { short_term: "Summary", long_range: "Details" }), alerts: ServiceResult.new(success: true, value: { "alerts" => [{ headline: "Warning" }] }))
+      get_full_with_discussion(ServiceResult.new(success: true, value: { short_term: "Summary", long_range: "Details" }), alerts: ServiceResult.new(success: true, value: { "alerts" => [ { headline: "Warning" } ] }))
       assert_response :success
       assert_select ".forecast-full-hourly p", "Hourly forecast is currently unavailable."
       assert_select ".forecast-full-detail", text: /Clear overnight/

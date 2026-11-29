@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 ENV["RAILS_ENV"] = "test"
 require_relative "../../config/environment"
 require "minitest/autorun"
@@ -25,8 +26,8 @@ class DualForecastControllerTest < ActionDispatch::IntegrationTest
   def test_one_result_loads_each_side_with_noaa_and_stores_resolved_recent
     %w[a b].each do |side|
       calls = []
-      search(side, [@location], forecast: ->(*args) { calls << args; success(@period) })
-      assert_equal [["noaa", 40.5986, -111.5845]], calls
+      search(side, [ @location ], forecast: ->(*args) { calls << args; success(@period) })
+      assert_equal [ [ "noaa", 40.5986, -111.5845 ] ], calls
       assert_target(side)
       assert_select "#dual-#{side}-period-card-0[aria-controls='dual-#{side}-period-detail-0']", count: 1
       assert_select "#dual-#{side}-period-detail-0[aria-labelledby='dual-#{side}-period-title-0']", text: /Clear overnight/
@@ -46,7 +47,7 @@ class DualForecastControllerTest < ActionDispatch::IntegrationTest
 
   def test_each_sides_full_forecast_and_radar_links_preserve_its_location
     { "a" => @location, "b" => { name: "Queenstown", lat: -45.03, lng: 168.66, country_code: "nz" } }.each do |side, location|
-      search(side, [location], forecast: ->(*) { location[:country_code] == "us" ? success(@period) : ServiceResult.new(success: true, value: [@period]) })
+      search(side, [ location ], forecast: ->(*) { location[:country_code] == "us" ? success(@period) : ServiceResult.new(success: true, value: [ @period ]) })
       assert_select "#location_response_#{side} .forecast-dual-links a[data-turbo='false'][data-turbo-frame='_top']", count: 2 do |links|
         links.each do |link|
           uri = URI.parse(link["href"])
@@ -70,7 +71,7 @@ class DualForecastControllerTest < ActionDispatch::IntegrationTest
   end
 
   def test_multiple_results_use_normalized_fields_and_include_country
-    search("b", [@location, @location.merge(name: "Other", country_code: "nz")])
+    search("b", [ @location, @location.merge(name: "Other", country_code: "nz") ])
     assert_target("b")
     assert_select "form[action=?]", forecast_dual_full_path(locale: "en"), count: 2
     assert_select "input[name='country_code'][value='us']", count: 1
@@ -83,8 +84,8 @@ class DualForecastControllerTest < ActionDispatch::IntegrationTest
   def test_candidate_post_dispatches_us_and_non_us_and_accepts_symbol_periods
     %w[us nz].each do |country|
       calls = []
-      select_location("a", country: country, forecast: ->(*args) { calls << args; country == "us" ? success(@period) : ServiceResult.new(success: true, value: [@period]) })
-      assert_equal [[country == "us" ? "noaa" : "openweather", "40.5986", "-111.5845"]], calls
+      select_location("a", country: country, forecast: ->(*args) { calls << args; country == "us" ? success(@period) : ServiceResult.new(success: true, value: [ @period ]) })
+      assert_equal [ [ country == "us" ? "noaa" : "openweather", "40.5986", "-111.5845" ] ], calls
       assert_target("a")
       assert_select "#dual-a-period-title-0", "Tonight"
       assert_select ".forecast-full-detail", text: /0%/
@@ -93,8 +94,8 @@ class DualForecastControllerTest < ActionDispatch::IntegrationTest
 
   def test_non_us_single_result_uses_openweather
     calls = []
-    search("b", [@location.merge(country_code: "nz")], forecast: ->(*args) { calls << args; ServiceResult.new(success: true, value: [@period]) })
-    assert_equal [["openweather", 40.5986, -111.5845]], calls
+    search("b", [ @location.merge(country_code: "nz") ], forecast: ->(*args) { calls << args; ServiceResult.new(success: true, value: [ @period ]) })
+    assert_equal [ [ "openweather", 40.5986, -111.5845 ] ], calls
     assert_select "#dual-b-period-title-0", "Tonight"
   end
 
@@ -116,7 +117,7 @@ class DualForecastControllerTest < ActionDispatch::IntegrationTest
   def test_forecast_failure_and_exception_do_not_replace_opposite_side
     select_location("a", forecast: ->(*) { success(@period) })
     assert_target("a")
-    [ServiceResult.new(success: false, value: "Unavailable"), ->(*) { raise Timeout::Error }].each do |failure|
+    [ ServiceResult.new(success: false, value: "Unavailable"), ->(*) { raise Timeout::Error } ].each do |failure|
       select_location("b", forecast: failure)
       assert_target("b")
       assert_select "[role='alert']", text: /Unavailable|currently unavailable/

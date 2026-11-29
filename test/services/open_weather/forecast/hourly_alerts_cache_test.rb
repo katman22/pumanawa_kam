@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 ENV["RAILS_ENV"] = "test"
 require_relative "../../../../config/environment"
 require "minitest/autorun"
@@ -6,7 +7,7 @@ require "minitest/mock"
 
 class HourlyAlertsCacheTest < Minitest::Test
   def setup
-    @original_configuration = %w[OPENWEATHER_API_KEY OPENWEATHER_ONE_CALL_API].to_h { |key| [key, ENV[key]] }
+    @original_configuration = %w[OPENWEATHER_API_KEY OPENWEATHER_ONE_CALL_API].to_h { |key| [ key, ENV[key] ] }
     ENV["OPENWEATHER_API_KEY"] = "test-openweather-key"
     ENV["OPENWEATHER_ONE_CALL_API"] = "https://weather.example.test/onecall"
   end
@@ -24,11 +25,11 @@ class HourlyAlertsCacheTest < Minitest::Test
   end
 
   def test_alerts_then_hourly_have_independent_cached_payloads
-    assert_independent_cache([:alerts, :hourly])
+    assert_independent_cache([ :alerts, :hourly ])
   end
 
   def test_hourly_then_alerts_have_independent_cached_payloads
-    assert_independent_cache([:hourly, :alerts])
+    assert_independent_cache([ :hourly, :alerts ])
   end
 
   private
@@ -39,13 +40,13 @@ class HourlyAlertsCacheTest < Minitest::Test
     request = lambda do |url, options|
       query = options.fetch(:query)
       assert_equal "test-openweather-key", query[:appid]
-      calls << [url, query[:exclude]]
+      calls << [ url, query[:exclude] ]
       payload = if url.end_with?("/overview")
         { "weather_overview" => "Overview text" }
       elsif query.fetch(:exclude).include?("hourly")
-        { "alerts" => [{ "event" => "Wind warning", "description" => "Strong winds", "start" => 1_791_720_000, "end" => 1_791_723_600 }] }
+        { "alerts" => [ { "event" => "Wind warning", "description" => "Strong winds", "start" => 1_791_720_000, "end" => 1_791_723_600 } ] }
       else
-        { "hourly" => [{ "dt" => 1_791_720_000, "temp" => 0, "wind_speed" => 2, "wind_deg" => 90, "humidity" => 70, "pop" => 0.25, "weather" => [{ "main" => "Rain", "icon" => "10d" }] }] }
+        { "hourly" => [ { "dt" => 1_791_720_000, "temp" => 0, "wind_speed" => 2, "wind_deg" => 90, "humidity" => 70, "pop" => 0.25, "weather" => [ { "main" => "Rain", "icon" => "10d" } ] } ] }
       end
       Response.new(JSON.generate(payload))
     end
