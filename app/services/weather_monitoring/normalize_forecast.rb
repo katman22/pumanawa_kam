@@ -2,7 +2,7 @@
 
 module WeatherMonitoring
   class NormalizeForecast < ApplicationService
-    VERSION = 2
+    VERSION = 3
     LAYERS = {
       "snowfallAmount" => [ "mm", "accumulation" ],
       "quantitativePrecipitation" => [ "mm", "accumulation" ],
@@ -57,7 +57,9 @@ module WeatherMonitoring
         { "start_at" => start_at.iso8601(start_at.subsec.zero? ? 0 : 6), "end_at" => end_at.iso8601(end_at.subsec.zero? ? 0 : 6),
           "value" => value, "unit" => unit, "source_unit" => layer["uom"],
           "source_value" => entry["value"], "valid_time" => entry["validTime"],
-          "duration" => duration, "semantic" => semantic }
+          "duration" => duration, "semantic" => semantic }.tap do |row|
+            row["diagnostics"] = [ "uncertain_accumulation_duration" ] if uncertain
+          end
       end
       rows = rows.sort_by { |row| [ row["start_at"], row["end_at"] ] }.uniq
       rows.each_cons(2) { |a, b| diagnostics << "conflicting_overlap" if b["start_at"] < a["end_at"] }

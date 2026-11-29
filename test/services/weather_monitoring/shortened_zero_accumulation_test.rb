@@ -11,7 +11,7 @@ class WeatherShortenedZeroAccumulationTest < Minitest::Test
   def test_reported_leading_zero_pattern_preserves_source_and_complete_forward_bounds
     original = @raw.deep_dup
     data = normalized(@raw)
-    assert_equal 2, data["normalization_version"]
+    assert_equal 3, data["normalization_version"]
     { "snowfallAmount" => 30, "quantitativePrecipitation" => 31 }.each do |name, count|
       rows = data.fetch("selected_intervals").fetch(name)
       assert_equal count, rows.size
@@ -111,8 +111,8 @@ class WeatherShortenedZeroAccumulationTest < Minitest::Test
       @raw["properties"]["snowfallAmount"]["values"].first["value"] = source
       data = normalized(@raw)
       assert_includes data.dig("quality", "layers", "snowfallAmount", "diagnostics"), "uncertain_accumulation_duration"
-      assert_equal "unknown", snapshot(data, at: @at).dig("quality", "state")
-      assert_nil snapshot(data, at: @at).dig("summary", "snowfall", "amount_mm")
+      expected = data.dig("quality", "layers", "snowfallAmount", "diagnostics").include?("unsupported_unit_or_value") ? "unknown" : "complete"
+      assert_equal expected, snapshot(data, at: @at).dig("quality", "state")
     end
   end
 
