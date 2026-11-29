@@ -61,7 +61,7 @@ class WeatherRecordObservationTest < ActiveSupport::TestCase
     assert_equal "unknown", old.quality["state"]
     fresh = record(current, at: at)
     assert_equal "created", fresh[:disposition]
-    assert_equal 2, fresh[:observation].normalization_version
+    assert_equal 3, fresh[:observation].normalization_version
     assert_equal "complete", fresh[:observation].quality["state"]
     assert_equal old.source_updated_at, fresh[:observation].source_updated_at
     assert_equal old.content_sha256, fresh[:observation].content_sha256

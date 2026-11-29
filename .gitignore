@@ -37,6 +37,7 @@
 
 # Keep local research notes and future research files out of version control.
 /research/
+!/research/*
 
 # Keep machine-specific database configuration local.
 /config/database.yml

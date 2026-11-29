@@ -487,7 +487,7 @@ class WeatherEvaluateResortTest < ActiveSupport::TestCase
       assert_equal "incompatible_source", result.value[:change]["disposition"]
     end
     current = monitor.reload.current_forecast_observation
-    assert_equal 2, current.normalization_version
+    assert_equal 3, current.normalization_version
     assert_equal old.source_updated_at, current.source_updated_at
     assert_equal old.content_sha256, current.content_sha256
     assert_no_difference "WeatherForecastObservation.count" do
@@ -511,7 +511,7 @@ class WeatherEvaluateResortTest < ActiveSupport::TestCase
       true
     end.returns(http_response("", code: 304), http_response(@grid))
     assert evaluate(persist: true, fetch_alerts: false).success?
-    assert_equal 2, monitor.reload.current_forecast_observation.normalization_version
+    assert_equal 3, monitor.reload.current_forecast_observation.normalization_version
     assert_equal before, old.reload.attributes
   end
 
@@ -563,7 +563,7 @@ class WeatherEvaluateResortTest < ActiveSupport::TestCase
     refute_includes result.value[:cadence]["reasons"], "grid_probe_changed"
     assert_equal deadline, monitor.reload.next_check_at
     assert_equal ANCHOR + 6.hours, monitor.next_probe_at
-    assert_equal 2, monitor.current_forecast_observation.normalization_version
+    assert_equal 3, monitor.current_forecast_observation.normalization_version
     assert_equal old.content_sha256, monitor.current_forecast_observation.content_sha256
   end
 

@@ -29,8 +29,7 @@ module WeatherMonitoring
       if freshness != "fresh"
         [ total, *buckets ].each { |bucket| bucket.merge!("state" => "unknown", "amount_mm" => nil, "upper_mm" => nil) }
       end
-      usable_snow = snow_quality["diagnostics"].empty?
-      first_snow = usable_snow && overlapping(rows).find { |row| row["value"].is_a?(Numeric) && row["value"] > 0 }
+      first_snow = usable_rows("snowfallAmount", rows, @start, @end).find { |row| row["value"].is_a?(Numeric) && row["value"] > 0 }
       weather = coverage["weather"]["diagnostics"].empty? && overlapping(layers["weather"]).find do |row|
         row["value"].is_a?(Array) && row["value"].any? { |item| %w[snow snow_showers].include?(item["weather"]) }
       end
@@ -54,8 +53,8 @@ module WeatherMonitoring
     end
 
     def layer_quality(name, rows, left = @start, right = @end)
-      diagnostics = @data.dig("quality", "layers", name, "diagnostics") || []
-      known = diagnostics.empty? ? overlapping(rows, left, right).reject { |row| row["value"].nil? } : []
+      diagnostics = global_diagnostics(name, rows) | overlapping(rows, left, right).flat_map { |row| row["diagnostics"] || [] }
+      known = usable_rows(name, rows, left, right).reject { |row| row["value"].nil? }
       cursor, seconds, gaps = left, 0, []
       known.each do |row|
         a, b = [ Time.iso8601(row["start_at"]), left ].max, [ Time.iso8601(row["end_at"]), right ].min
@@ -70,20 +69,30 @@ module WeatherMonitoring
 
     def accumulation(rows, left, right, quality)
       lower, crossing = 0.0, 0.0
-      if quality["diagnostics"].empty?
-        overlapping(rows, left, right).each do |row|
-          next if row["value"].nil?
-          if Time.iso8601(row["start_at"]) >= left && Time.iso8601(row["end_at"]) <= right
-            lower += row["value"]
-          else
-            crossing += row["value"]
-          end
+      usable_rows("snowfallAmount", rows, left, right).each do |row|
+        next if row["value"].nil?
+        if Time.iso8601(row["start_at"]) >= left && Time.iso8601(row["end_at"]) <= right
+          lower += row["value"]
+        else
+          crossing += row["value"]
         end
       end
       upper = quality["state"] == "complete" ? (lower + crossing).round(6) : nil
       { "start_at" => left.iso8601, "end_at" => right.iso8601, "state" => quality["state"],
         "coverage_seconds" => quality["coverage_seconds"], "lower_mm" => lower.round(6), "upper_mm" => upper,
         "amount_mm" => upper && upper == lower.round(6) ? upper : nil }
+    end
+
+    def global_diagnostics(name, rows)
+      diagnostics = @data.dig("quality", "layers", name, "diagnostics") || []
+      scoped = rows.any? { |row| (row["diagnostics"] || []).include?("uncertain_accumulation_duration") }
+      scoped ? diagnostics - [ "uncertain_accumulation_duration" ] : diagnostics
+    end
+
+    def usable_rows(name, rows, left, right)
+      return [] unless global_diagnostics(name, rows).empty?
+
+      overlapping(rows, left, right).reject { |row| (row["diagnostics"] || []).any? }
     end
 
     def onset(row)
