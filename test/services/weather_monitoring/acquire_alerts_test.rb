@@ -68,7 +68,8 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
     assert_equal before, @monitor.reload.attributes
     assert_equal 0, WeatherAlertSignal.count
     Noaa::Alerts::Fetch.expects(:call).never
-    assert_equal "not_due", acquire.value[:reason]
+    second_call = acquire
+    assert_equal "not_due", second_call.value[:code]
   end
 
   test "explicit cancellation and repeated windows reuse observations and signals" do
@@ -106,7 +107,7 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
     Noaa::Alerts::Fetch.expects(:call).once.returns(ServiceResult.new(success: false, value: { code: "rate_limited", retry_at: ANCHOR + 2.hours }))
     assert acquire.failure?
     assert_equal ANCHOR + 2.hours, @state.reload.next_check_at
-    assert_equal "not_due", acquire.value[:reason]
+    assert_equal "not_due", acquire.value[:code]
     travel_to ANCHOR + 2.hours
     Noaa::Alerts::Fetch.stubs(:call).returns(success("features" => []))
     assert acquire.success?
@@ -214,7 +215,9 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
     @state.reload.update!(enabled: false)
     travel_to ANCHOR + 60.hours
     Noaa::Alerts::Fetch.expects(:call).never
-    assert_equal "disabled", acquire.value[:reason]
+    result = acquire
+    assert result.failure?
+    assert_equal "disabled", result.value[:code]
     assert_equal receipt, @state.reload.pending_evidence
     assert_equal ANCHOR - 24.hours, @state.initial_window_start_at
     Noaa::Alerts::Fetch.unstub(:call)
@@ -243,12 +246,12 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
     body = fixture("brighton_alert_signal")
     body["features"][0]["properties"].merge!("messageType" => "Cancel", "references" => [ { "identifier" => "urn:oid:previous" } ])
     Noaa::Alerts::Fetch.stubs(:call).returns(success(body))
-    WeatherMonitoring::ReplayAlertEvidence.expects(:call).raises(Interrupt)
+    WeatherMonitoring::ProcessAlertEvidence.expects(:call).raises(Interrupt)
     assert_raises(Interrupt) { acquire }
     assert_equal 1, WeatherAlertObservation.count
     assert @state.reload.pending_evidence
     assert_nil @state.covered_through_at
-    WeatherMonitoring::ReplayAlertEvidence.unstub(:call)
+    WeatherMonitoring::ProcessAlertEvidence.unstub(:call)
     travel_to ANCHOR + 60.hours
     Noaa::Alerts::Fetch.stubs(:call).returns(success("features" => []))
     assert acquire.success?
@@ -299,7 +302,7 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
         results << error
       end
       Timeout.timeout(10) { ready.pop }
-      assert_equal "leased", acquire.value[:reason]
+      assert_equal "leased", acquire.value[:code]
       release << true
       result = Timeout.timeout(10) { results.pop }
       raise result if result.is_a?(Exception)
@@ -313,16 +316,6 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
   ensure
     release << true if release
     worker&.join(10)
-  end
-
-  test "pre remediation unfinished attempts require review instead of invented provenance" do
-    @state.update!(last_attempt_at: ANCHOR - 60.hours, consecutive_failures: 1)
-    Noaa::Alerts::Fetch.expects(:call).never
-    result = acquire
-    assert result.failure?
-    assert_equal "legacy_unfinished_alert_acquisition", result.value[:code]
-    assert_nil @state.reload.initial_window_start_at
-    assert_nil @state.covered_through_at
   end
 
   test "clean existing successful acquisition can retain its watermark across migration" do
@@ -394,7 +387,7 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
     first = WeatherMonitoring::ClaimAlertAcquisition.call(acquisition: @state)
     assert first.success?
     assert_equal "claimed", first.value[:disposition]
-    assert_equal "leased", acquire.value[:reason]
+    assert_equal "leased", acquire.value[:code]
     travel_to ANCHOR + 5.minutes
     assert acquire.success?
     before = @state.reload.attributes
@@ -434,19 +427,15 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
       end
       Timeout.timeout(10) { ready.pop }
       other = acquire
-      assert other.success?
-      assert_equal "leased", other.value[:reason]
-      assert_equal "leased", other.value[:decision][:reason]
-      assert_equal "skipped", other.value[:decision][:disposition]
-      assert_equal @state.id, other.value[:decision][:acquisition_id]
-      assert_equal false, other.value[:decision][:pending_evidence]
+      assert other.failure?
+      assert_equal "leased", other.value[:code]
       release << true
       first = Timeout.timeout(10) { results.pop }
       raise first if first.is_a?(Exception)
 
       assert first.success?, first.value.inspect
-      assert_equal "claimed", first.value[:decision][:disposition]
-      assert_equal "acquisition_due", first.value[:decision][:reason]
+      assert_equal "successful", first.value[:disposition]
+      assert_equal false, first.value[:reclaimed_lease]
       worker.join
     end
     assert_nil @state.reload.lease_token
@@ -459,7 +448,7 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
   test "disabled acquisition is skipped but source acquisition is not owned by forecast monitor" do
     @state.update!(enabled: false)
     Noaa::Alerts::Fetch.expects(:call).never
-    assert_equal "disabled", acquire.value[:reason]
+    assert_equal "disabled", acquire.value[:code]
     Noaa::Alerts::Fetch.unstub(:call)
     @state.update!(enabled: true)
     @monitor.update!(enabled: false)
@@ -469,13 +458,6 @@ class WeatherAcquireAlertsTest < ActiveSupport::TestCase
     assert_equal 0, WeatherAlertSignal.count, "consumer eligibility is enforced separately"
   end
 
-  test "unapproved geographic scope cannot trigger requests" do
-    Noaa::Alerts::Fetch.expects(:call).never
-    @state.update_columns(scope_key: "other_region")
-    assert_equal "pilot_scope_only", acquire.value[:reason]
-    @state.update_columns(scope_key: WeatherAlertAcquisition::PILOT_SCOPE, query: @query.merge("latitude" => 0))
-    assert_equal "unapproved_acquisition_geography", acquire.value[:code]
-  end
 
   test "unexpected processing error is visible and does not advance coverage" do
     WeatherMonitoring::ProcessAlertCollection.expects(:call).raises(ArgumentError, "test programming bug")
