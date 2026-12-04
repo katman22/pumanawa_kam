@@ -2,6 +2,7 @@ class SnotelStation < ApplicationRecord
   has_many :resort_snotel_stations, dependent: :restrict_with_error
   has_many :resorts, through: :resort_snotel_stations
   has_one :snotel_station_acquisition, dependent: :restrict_with_error
+  has_many :snotel_observations, dependent: :restrict_with_error
 
   validates :station_triplet, presence: true, uniqueness: true,
     format: { with: /\A[^:\s]+:[A-Z]{2}:SNTL\z/ }

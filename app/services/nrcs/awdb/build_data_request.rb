@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Nrcs
   module Awdb
     class BuildDataRequest < ApplicationService
