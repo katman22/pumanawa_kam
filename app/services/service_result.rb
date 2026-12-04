@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
 class ServiceResult
-  attr_reader :success, :value
-  def initialize(success:, value:)
+  attr_reader :success, :value, :error, :errors, :metadata
+
+  def initialize(success:, value: nil, error: nil, errors: [], metadata: {})
     @success = success
     @value = value
+    @errors = errors
+    @metadata = metadata
+    @error = error
   end
 
   def success?
