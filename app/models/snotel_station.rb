@@ -13,7 +13,11 @@ class SnotelStation < ApplicationRecord
   validate :preserve_enabled_verification
 
   def verified_for_acquisition?
-    metadata_verified_at.present? && data_timezone_offset_minutes.present? && metadata.is_a?(Hash) && metadata["stationTriplet"] == station_triplet && metadata["dataTimeZone"].is_a?(Numeric) && metadata["dataTimeZone"] * 60 == data_timezone_offset_minutes
+    return false unless metadata_verified_at.present? && data_timezone_offset_minutes.present? && metadata.is_a?(Hash)
+
+    verified_metadata = Snotel::Helpers::StationMetadata.for_verification(self)
+    offset = verified_metadata["dataTimeZone"]
+    verified_metadata["stationTriplet"] == station_triplet && offset.is_a?(Numeric) && offset * 60 == data_timezone_offset_minutes
   end
 
   private

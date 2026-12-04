@@ -20,7 +20,7 @@ module Snotel
     def call
       return failed(code: "station_not_found") unless station.is_a?(SnotelStation) && station.persisted?
 
-      with_acquisition_lock { acquire }
+      Helpers::StationLock.with_lock(station: station) { acquire }
     end
 
     private
@@ -31,35 +31,6 @@ module Snotel
 
     def station_metadata_changed?
       capture_station_snapshot != station_snapshot
-    end
-
-    def with_acquisition_lock
-      SnotelStation.connection_pool.with_connection do |connection|
-        return failed(code: "acquisition_transaction_open") if connection.transaction_open?
-        lock_key = advisory_lock_key
-        return failed(code: "acquisition_busy") unless acquire_advisory_lock(connection, lock_key)
-
-        begin
-          yield
-        ensure
-          release_advisory_lock(connection, lock_key)
-        end
-      end
-    end
-
-    def advisory_lock_key
-      Digest::SHA256.hexdigest("snotel:station:#{station.id}").first(15).to_i(16)
-    end
-
-    def acquire_advisory_lock(connection, lock_key)
-      connection.uncached { connection.select_value("SELECT pg_try_advisory_lock(#{lock_key})") }
-    end
-
-    def release_advisory_lock(connection, lock_key)
-      connection.uncached { connection.select_value("SELECT pg_advisory_unlock(#{lock_key})") }
-    rescue StandardError
-      connection.disconnect!
-      raise
     end
 
     def acquire

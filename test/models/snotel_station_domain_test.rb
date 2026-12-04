@@ -58,6 +58,19 @@ class SnotelStationDomainTest < ActiveSupport::TestCase
     end
   end
 
+  test "verified acquisition accepts a stored decimal offset only with matching verification" do
+    @station.update!(metadata_verified_at: Time.current, data_timezone_offset_minutes: -480,
+      metadata: { stationTriplet: @station.station_triplet, dataTimeZone: "-8.0" })
+    assert @station.reload.verified_for_acquisition?
+    acquisition = SnotelStationAcquisition.create!(snotel_station: @station, enabled: true)
+    assert acquisition.enabled?
+    refute @station.update(data_timezone_offset_minutes: -420)
+    @station.reload
+    acquisition.update!(enabled: false)
+    @station.update!(metadata: @station.metadata.merge("dataTimeZone" => "bad"))
+    refute @station.verified_for_acquisition?
+  end
+
   test "acquisition state and coverage are constrained in the database" do
     acquisition = SnotelStationAcquisition.create!(snotel_station: @station)
     [ { consecutive_failures: -1 }, { cadence_seconds: 0 }, { overlap_seconds: -1 }, { covered_through_at: Time.current } ].each do |attributes|
