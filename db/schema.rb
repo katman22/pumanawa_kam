@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_28_000001) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_04_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -269,6 +269,57 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_28_000001) do
     t.datetime "updated_at", null: false
     t.index ["resort_name"], name: "index_resorts_on_resort_name", unique: true
     t.index ["slug"], name: "index_resorts_on_slug", unique: true
+  end
+
+  create_table "snotel_observation_revisions", force: :cascade do |t|
+    t.bigint "snotel_observation_id", null: false
+    t.integer "sequence", null: false
+    t.text "provider_evidence", null: false
+    t.string "evidence_digest", null: false
+    t.decimal "source_value"
+    t.string "source_unit"
+    t.string "original_unit"
+    t.integer "source_precision"
+    t.string "source_timestamp", null: false
+    t.integer "source_offset_minutes", null: false
+    t.string "value_status", null: false
+    t.string "qc_flag"
+    t.string "qa_flag"
+    t.string "quality", null: false
+    t.boolean "reportable", null: false
+    t.decimal "canonical_numerator"
+    t.decimal "canonical_denominator"
+    t.string "canonical_unit"
+    t.integer "normalization_version", null: false
+    t.datetime "received_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["evidence_digest"], name: "index_snotel_observation_revisions_on_evidence_digest"
+    t.index ["snotel_observation_id", "sequence"], name: "index_snotel_revisions_on_observation_sequence", unique: true
+    t.index ["snotel_observation_id"], name: "index_snotel_observation_revisions_on_snotel_observation_id"
+    t.check_constraint "canonical_numerator IS NULL AND canonical_denominator IS NULL AND canonical_unit IS NULL OR canonical_numerator IS NOT NULL AND canonical_denominator IS NOT NULL AND canonical_denominator > 0::numeric AND canonical_denominator = trunc(canonical_denominator) AND canonical_numerator = trunc(canonical_numerator) AND canonical_unit IS NOT NULL", name: "snotel_revision_canonical_valid"
+    t.check_constraint "sequence > 0 AND normalization_version > 0", name: "snotel_revision_versions_positive"
+    t.check_constraint "source_precision IS NULL OR source_precision >= 0", name: "snotel_revision_precision_valid"
+    t.check_constraint "value_status::text = ANY (ARRAY['present'::character varying, 'null'::character varying, 'missing_field'::character varying]::text[])", name: "snotel_revision_value_status_valid"
+  end
+
+  create_table "snotel_observations", force: :cascade do |t|
+    t.bigint "snotel_station_id", null: false
+    t.string "element_code", null: false
+    t.integer "ordinal", null: false
+    t.integer "height_depth"
+    t.string "height_depth_key", null: false
+    t.datetime "observed_at", null: false
+    t.string "duration", null: false
+    t.string "period_ref", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["snotel_station_id", "element_code", "observed_at"], name: "index_snotel_observations_on_history"
+    t.index ["snotel_station_id", "element_code", "ordinal", "height_depth_key", "observed_at", "duration", "period_ref"], name: "index_snotel_observations_on_identity", unique: true
+    t.index ["snotel_station_id"], name: "index_snotel_observations_on_snotel_station_id"
+    t.check_constraint "duration::text = 'HOURLY'::text AND (period_ref::text = ANY (ARRAY['START'::character varying, 'END'::character varying]::text[]))", name: "snotel_observation_period_valid"
+    t.check_constraint "height_depth_key::text =\nCASE\n    WHEN height_depth IS NULL THEN 'none'::text\n    ELSE 'in:'::text || height_depth::text\nEND", name: "snotel_observation_height_key_valid"
+    t.check_constraint "ordinal > 0 AND element_code::text <> ''::text", name: "snotel_observation_identity_valid"
   end
 
   create_table "snotel_station_acquisitions", force: :cascade do |t|
@@ -583,6 +634,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_28_000001) do
   add_foreign_key "resort_snotel_stations", "snotel_stations"
   add_foreign_key "resort_weather_monitors", "resorts"
   add_foreign_key "resort_weather_monitors", "weather_forecast_observations", column: "current_forecast_observation_id"
+  add_foreign_key "snotel_observation_revisions", "snotel_observations"
+  add_foreign_key "snotel_observations", "snotel_stations"
   add_foreign_key "snotel_station_acquisitions", "snotel_stations"
   add_foreign_key "subscriptions", "users"
   add_foreign_key "weather_alert_signal_resorts", "resorts"
