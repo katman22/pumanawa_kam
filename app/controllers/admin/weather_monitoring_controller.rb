@@ -5,7 +5,7 @@ class Admin::WeatherMonitoringController < Admin::BaseController
 
   HISTORY_LIMIT = 25
   SUMMARY_COLUMNS = %i[id resort_id source_updated_at first_fetched_at source_key forecast_window_start forecast_window_end content_sha256 normalization_version summary quality].freeze
-  DETAIL_TABS = %w[overview evidence decisions alerts].freeze
+  DETAIL_TABS = %w[overview evidence decisions alerts snow_observations].freeze
 
   def index
     @tab = :forecasts
@@ -41,6 +41,8 @@ class Admin::WeatherMonitoringController < Admin::BaseController
     when "evidence"
       @history = WeatherForecastObservation.select(*SUMMARY_COLUMNS).where(resort_id: @resort.id)
         .order(first_fetched_at: :desc, id: :desc).limit(HISTORY_LIMIT).to_a
+    when "snow_observations"
+      load_snow_observations
     when "alerts"
       @alerts = @zone_ids.reduce(WeatherAlertObservation.none) do |scope, zone|
         scope.or(WeatherAlertObservation.where("affected_zone_ids @> ?::jsonb", [ zone ].to_json))
@@ -65,6 +67,36 @@ class Admin::WeatherMonitoringController < Admin::BaseController
   end
 
   private
+
+  def load_snow_observations
+    @snotel_stations = @resort.snotel_stations.includes(:snotel_station_acquisition).order(:station_triplet).to_a
+    @snotel_station = select_snotel_station
+    return head :not_found if params[:station_id].present? && !@snotel_station
+    return unless @snotel_station
+
+    @snow_series = @snotel_station.snotel_observations.where(element_code: "SNWD", duration: "HOURLY")
+      .select("MIN(id) AS id, ordinal, height_depth, period_ref")
+      .group(:ordinal, :height_depth, :period_ref).order(:ordinal, :height_depth, :period_ref).to_a
+    @selected_snow_series = select_snow_series
+    return head :not_found if params[:series_id].present? && !@selected_snow_series
+    return unless @selected_snow_series
+
+    result = Snotel::SnowDepthSummary.call(station: @snotel_station, ordinal: @selected_snow_series.ordinal,
+      height_depth: @selected_snow_series.height_depth, period_ref: @selected_snow_series.period_ref)
+    @snow_summary = result.value if result.success?
+  end
+
+  def select_snotel_station
+    return @snotel_stations.find { |station| station.id.to_s == params[:station_id] } if params[:station_id].present?
+
+    @snotel_stations.first if @snotel_stations.one?
+  end
+
+  def select_snow_series
+    return @snow_series.find { |series| series.id.to_s == params[:series_id] } if params[:series_id].present?
+
+    @snow_series.first if @snow_series.one?
+  end
 
   def set_monitor
     @resort = Resort.find(params[:id])
