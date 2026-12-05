@@ -1,0 +1,96 @@
+<div class="weather-tab-content">
+  <section class="weather-panel" aria-labelledby="snotel-station-heading">
+    <h2 id="snotel-station-heading">Snow observations</h2>
+    <% if @snotel_stations.empty? %>
+      <p>No SNOTEL station is associated with this resort.</p>
+    <% else %>
+      <p class="weather-note">Observations belong to their station and are shared with associated resorts.</p>
+      <% if @snotel_stations.many? %>
+        <p>Select a station:</p>
+        <ul>
+          <% @snotel_stations.each do |station| %>
+            <li><%= link_to "#{station.name.presence || station.station_triplet} (#{station.station_triplet})", admin_weather_monitoring_resort_path(@resort, tab: "snow_observations", station_id: station.id), aria: { current: ("page" if @snotel_station == station) } %></li>
+          <% end %>
+        </ul>
+      <% end %>
+      <% if @snotel_station %>
+        <dl class="weather-facts">
+          <div><dt>Station</dt><dd><%= @snotel_station.name.presence || "Unnamed station" %></dd></div>
+          <div><dt>Triplet</dt><dd><%= @snotel_station.station_triplet %></dd></div>
+          <div><dt>Elevation</dt><dd><%= @snotel_station.elevation_feet ? "#{number_with_precision(@snotel_station.elevation_feet, precision: 0)} ft" : "Not recorded" %></dd></div>
+        </dl>
+      <% elsif @snotel_stations.many? %>
+        <p>Choose a station to inspect its observations.</p>
+      <% end %>
+    <% end %>
+  </section>
+
+  <% if @snotel_station %>
+    <% acquisition = @snotel_station.snotel_station_acquisition %>
+    <section class="weather-panel" aria-labelledby="snotel-health-heading">
+      <h2 id="snotel-health-heading">Acquisition health</h2>
+      <% if acquisition %>
+        <dl class="weather-facts">
+          <div><dt>Scheduled acquisition</dt><dd><%= acquisition.enabled? ? "Enabled" : "Disabled" %></dd></div>
+          <div><dt>Last attempt</dt><dd><%= weather_time(acquisition.last_attempt_at) %></dd></div>
+          <div><dt>Last success</dt><dd><%= weather_time(acquisition.last_success_at) %></dd></div>
+          <div><dt>Next scheduled acquisition</dt><dd><%= weather_time(acquisition.next_check_at) %></dd></div>
+          <div><dt>Consecutive failures</dt><dd><%= acquisition.consecutive_failures %></dd></div>
+          <div><dt>Last error</dt><dd><%= acquisition.last_error_code.presence || "None recorded" %> · <%= weather_time(acquisition.last_error_at) %></dd></div>
+        </dl>
+      <% else %>
+        <p>No acquisition record is configured.</p>
+      <% end %>
+      <p class="weather-note">Acquisition health is separate from observation freshness.</p>
+    </section>
+
+    <section class="weather-panel" aria-labelledby="snow-depth-heading">
+      <h2 id="snow-depth-heading">Observed snow depth</h2>
+      <% if @snow_series.empty? %>
+        <p>No hourly snow depth observations have been recorded for this station.</p>
+      <% else %>
+        <% if @snow_series.many? %>
+          <p>Select a sensor series:</p>
+          <ul>
+            <% @snow_series.each do |series| %>
+              <li><%= link_to "Ordinal #{series.ordinal}, height/depth #{series.height_depth.nil? ? 'none' : series.height_depth}, #{series.period_ref}", admin_weather_monitoring_resort_path(@resort, tab: "snow_observations", station_id: @snotel_station.id, series_id: series.id), aria: { current: ("page" if @selected_snow_series == series) } %></li>
+            <% end %>
+          </ul>
+        <% end %>
+        <% if @snow_summary %>
+          <% latest = @snow_summary[:latest_observation] %>
+          <% anchor = @snow_summary[:anchor] %>
+          <p class="weather-note">Sensor: ordinal <%= @selected_snow_series.ordinal %>, height/depth <%= @selected_snow_series.height_depth.nil? ? "none" : @selected_snow_series.height_depth %>, hourly / <%= @selected_snow_series.period_ref %>.</p>
+          <% if @snow_summary[:status] == "current_unreportable" %>
+            <p class="weather-notice">The newest observation is not reportable. Current snow depth is unavailable; any changes below use the explicitly dated last reportable observation.</p>
+          <% end %>
+          <dl class="weather-facts">
+            <div><dt>Current observed snow depth</dt><dd><%= snotel_inches(@snow_summary[:status] == "available" ? anchor[:value_inches] : nil) %></dd></div>
+            <div><dt>Last observation</dt><dd><%= weather_time(latest&.dig(:observed_at)) %><small><%= latest ? weather_source_age(latest[:observed_at]) : "No observation" %></small></dd></div>
+            <% if @snow_summary[:status] == "current_unreportable" && anchor %>
+              <div><dt>Last reportable observation</dt><dd><%= snotel_inches(anchor[:value_inches]) %><small><%= weather_time(anchor[:observed_at]) %></small></dd></div>
+            <% end %>
+            <% @snow_summary[:changes].each do |hours, value| %>
+              <div><dt><%= hours %>-hour snow depth change</dt><dd><%= snotel_inches(value, signed: true) %></dd></div>
+            <% end %>
+          </dl>
+          <p class="weather-note">Changes use exact hourly baselines from the last reportable observation; unavailable baselines are not estimated. Snow depth change is not new snowfall.</p>
+          <h3>Recent hourly observations</h3>
+          <p class="weather-note">Latest <%= Snotel::SnowDepthSummary::RECENT_LIMIT %> observation slots; each row shows its current revision.</p>
+          <div class="weather-table-scroll">
+          <table class="weather-table">
+            <thead><tr><th>Observed</th><th>Snow depth</th><th>Quality</th><th>Revision</th></tr></thead>
+            <tbody>
+              <% @snow_summary[:recent].each do |observation| %>
+                <tr><td><%= weather_time(observation[:observed_at]) %></td><td><%= snotel_inches(observation[:value_inches]) %></td><td><%= observation[:reportable] ? observation[:quality].to_s.humanize : "Not reportable (#{observation[:quality].presence || 'no revision'})" %></td><td><%= observation[:revision_sequence] || "Not recorded" %></td></tr>
+              <% end %>
+            </tbody>
+          </table>
+          </div>
+        <% elsif @snow_series.many? %>
+          <p>Choose a sensor series to inspect its observations.</p>
+        <% end %>
+      <% end %>
+    </section>
+  <% end %>
+</div>

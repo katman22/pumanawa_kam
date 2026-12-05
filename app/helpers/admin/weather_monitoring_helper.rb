@@ -14,6 +14,20 @@ module Admin::WeatherMonitoringHelper
     "unknown" => "Insufficient evidence to compare forecasts", "compared" => "Compared compatible forecast windows"
   }.freeze
 
+  def snotel_inches(value, signed: false)
+    return "Unavailable" if value.nil?
+
+    decimal = BigDecimal(value.numerator.to_s) / BigDecimal(value.denominator.to_s)
+    if !value.zero? && decimal.abs < BigDecimal("0.005")
+      sign = value.negative? ? "-" : (signed ? "+" : "")
+      return "#{sign}<0.01″"
+    end
+
+    formatted = number_with_precision(decimal, precision: 2, strip_insignificant_zeros: true)
+    formatted = "+#{formatted}" if signed && value.positive?
+    "#{formatted}″"
+  end
+
   def weather_state(value)
     state = value.presence || "unknown"
     style = case state.to_s

@@ -5,7 +5,7 @@
   <p><%= link_to "Weather Monitoring", admin_weather_monitoring_path %> / <%= link_to "Resort administration", admin_resort_path(@resort) %></p>
   <h1><%= @resort.resort_name %> · Weather Monitoring</h1>
   <nav class="weather-tabs" aria-label="Resort monitoring sections">
-    <% [["overview", "Overview"], ["evidence", "Forecast Evidence"], ["decisions", "Decisions"], ["alerts", "Alert History"]].each do |tab, label| %>
+    <% [["overview", "Overview"], ["evidence", "Forecast Evidence"], ["decisions", "Decisions"], ["alerts", "Alert History"], ["snow_observations", "Snow Observations"]].each do |tab, label| %>
       <%= link_to label, admin_weather_monitoring_resort_path(@resort, tab: tab), aria: { current: ("page" if @detail_tab == tab) } %>
     <% end %>
   </nav>
