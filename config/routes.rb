@@ -112,6 +112,14 @@ Rails.application.routes.draw do
     delete "logout", to: "sessions#destroy", as: :logout
     root to: "dashboard#index"
     resources :users, only: [ :index, :new, :create, :edit, :update ]
+    resources :snotel_stations, only: [ :index, :show, :new, :create, :edit, :update ] do
+      post :preview, on: :collection
+      patch :acquisition, on: :member
+      post :acquire, on: :member
+      post :refresh_metadata, on: :member
+      post :associate_resort, on: :member
+      delete "resorts/:resort_id", action: :remove_resort, as: :remove_resort, on: :member
+    end
 
     get "weather_monitoring", to: "weather_monitoring#index", as: :weather_monitoring
     scope "weather_monitoring", as: :weather_monitoring do

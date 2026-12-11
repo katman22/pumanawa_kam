@@ -15,10 +15,14 @@
       <% end %>
       <% if @snotel_station %>
         <dl class="weather-facts">
-          <div><dt>Station</dt><dd><%= @snotel_station.name.presence || "Unnamed station" %></dd></div>
+          <div><dt>Station</dt><dd><%= @snotel_station.name.presence || "Unnamed station" %> <%= snotel_map_link(@snotel_station) %></dd></div>
+          <% if @snotel_station.location_description.present? %>
+            <div><dt>Location</dt><dd><%= @snotel_station.location_description %></dd></div>
+          <% end %>
           <div><dt>Triplet</dt><dd><%= @snotel_station.station_triplet %></dd></div>
-          <div><dt>Elevation</dt><dd><%= @snotel_station.elevation_feet ? "#{number_with_precision(@snotel_station.elevation_feet, precision: 0)} ft" : "Not recorded" %></dd></div>
+          <div><dt>Elevation</dt><dd><%= @snotel_station.elevation_feet ? "#{number_with_precision(@snotel_station.elevation_feet, precision: 0, delimiter: ",")} ft" : "Not recorded" %></dd></div>
         </dl>
+        <p><%= link_to "Station administration", admin_snotel_station_path(@snotel_station) %> · <%= link_to "Edit station location", edit_admin_snotel_station_path(@snotel_station, resort_id: @resort.id) %></p>
       <% elsif @snotel_stations.many? %>
         <p>Choose a station to inspect its observations.</p>
       <% end %>
@@ -71,10 +75,18 @@
               <div><dt>Last reportable observation</dt><dd><%= snotel_inches(anchor[:value_inches]) %><small><%= weather_time(anchor[:observed_at]) %></small></dd></div>
             <% end %>
             <% @snow_summary[:changes].each do |hours, value| %>
-              <div><dt><%= hours %>-hour snow depth change</dt><dd><%= snotel_inches(value, signed: true) %></dd></div>
+              <div><dt><%= hours %>-hour net snow accumulation</dt><dd><%= snotel_net_accumulation(value) %></dd></div>
             <% end %>
           </dl>
-          <p class="weather-note">Changes use exact hourly baselines from the last reportable observation; unavailable baselines are not estimated. Snow depth change is not new snowfall.</p>
+          <p class="weather-note">Net snow accumulation uses exact hourly snow depth baselines; decreases are shown as zero and unavailable baselines are not estimated. This is not measured new snowfall.</p>
+          <details class="weather-diagnostics">
+            <summary>Signed snow depth changes</summary>
+            <dl class="weather-facts">
+              <% @snow_summary[:changes].each do |hours, value| %>
+                <div><dt><%= hours %>-hour snow depth change</dt><dd><%= snotel_inches(value, signed: true) %></dd></div>
+              <% end %>
+            </dl>
+          </details>
           <h3>Recent hourly observations</h3>
           <p class="weather-note">Latest <%= Snotel::SnowDepthSummary::RECENT_LIMIT %> observation slots; each row shows its current revision.</p>
           <div class="weather-table-scroll">

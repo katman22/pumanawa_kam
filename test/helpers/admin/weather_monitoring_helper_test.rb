@@ -43,4 +43,12 @@ class AdminWeatherMonitoringHelperTest < ActionView::TestCase
     state.last_result = { success: true }
     assert_equal "Successful", weather_acquisition_result(state)
   end
+  test "net accumulation clamps negative values without changing signed formatting or missing data" do
+    assert_equal "6″", snotel_net_accumulation(Rational(6))
+    assert_equal "0″", snotel_net_accumulation(Rational(0))
+    assert_equal "0″", snotel_net_accumulation(Rational(-4))
+    assert_equal "Unavailable", snotel_net_accumulation(nil)
+    assert_equal "-4″", snotel_inches(Rational(-4), signed: true)
+    assert_equal "<0.01″", snotel_net_accumulation(Rational(1, 1000))
+  end
 end

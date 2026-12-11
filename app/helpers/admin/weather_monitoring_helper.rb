@@ -28,6 +28,25 @@ module Admin::WeatherMonitoringHelper
     "#{formatted}″"
   end
 
+  def snotel_net_accumulation(value)
+    snotel_inches(value.nil? ? nil : [ value, 0 ].max)
+  end
+
+  def snotel_index_depth(reading, unambiguous:)
+    return unless unambiguous && reading&.revision_reportable && reading.revision_unit == "mm"
+    return unless reading.revision_numerator && reading.revision_denominator&.positive?
+
+    Rational(reading.revision_numerator.to_i, reading.revision_denominator.to_i) / Snotel::SnowDepthSummary::MILLIMETERS_PER_INCH
+  end
+
+  def snotel_map_link(station)
+    return if station.latitude.nil? || station.longitude.nil?
+
+    coordinates = "#{station.latitude.to_s('F')},#{station.longitude.to_s('F')}"
+    link_to "📍", "https://www.google.com/maps/search/?api=1&query=#{coordinates}",
+      target: "_blank", rel: "noopener noreferrer", aria: { label: "View #{station.name.presence || station.station_triplet} on map (opens in a new tab)" }
+  end
+
   def weather_state(value)
     state = value.presence || "unknown"
     style = case state.to_s

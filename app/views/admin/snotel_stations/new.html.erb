@@ -1,0 +1,10 @@
+<div class="weather-monitoring">
+  <p><%= link_to "SNOTEL Stations", admin_snotel_stations_path %></p>
+  <h1>Add SNOTEL Station</h1>
+  <p>Look up the exact NRCS station triplet before registering.</p>
+  <%= form_with url: preview_admin_snotel_stations_path do |form| %>
+    <div class="mb-3"><%= form.label :station_triplet, "Station triplet", class: "form-label" %><%= form.text_field :station_triplet, required: true, placeholder: "366:UT:SNTL", class: "form-control" %></div>
+    <div class="mb-3"><%= form.label :location_description, "Location description (optional)", class: "form-label" %><%= form.text_field :location_description, maxlength: 255, class: "form-control" %></div>
+    <%= form.submit "Look up station", class: "btn btn-primary" %>
+  <% end %>
+</div>
