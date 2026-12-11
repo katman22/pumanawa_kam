@@ -11,7 +11,8 @@
       <div><dt>Metadata verified</dt><dd><%= weather_time(@station.metadata_verified_at) %></dd></div>
     </dl>
     <%= button_to "Refresh provider metadata", refresh_metadata_admin_snotel_station_path(@station), method: :post, class: "btn btn-outline-primary" %>
-    <details><summary>Available measurement series (<%= @available_series.size %>)</summary>
+    <details style="margin-top: 10px">
+      <summary> &nbsp;Available measurement series (<%= @available_series.size %>)</summary>
       <ul>
         <% @available_series.each do |element| %>
           <li><%= [ element["elementCode"], element["durationName"], "ordinal #{element['ordinal']}", "height/depth #{element['heightDepth'].nil? ? 'none' : element['heightDepth']}" ].join(" · ") %></li>
@@ -41,8 +42,8 @@
         <% @snow_summary[:changes].each do |hours, value| %><div><dt><%= hours %>-hour net snow accumulation</dt><dd><%= snotel_net_accumulation(value) %></dd></div><% end %>
       </dl>
       <p class="weather-note">Net snow accumulation is based on snow depth change, not measured new snowfall.</p>
-      <details>
-        <summary>Signed snow depth changes</summary>
+      <details style="margin-bottom: 10px">
+        <summary> &nbsp;Signed snow depth changes</summary>
         <dl class="weather-facts">
           <% @snow_summary[:changes].each do |hours, value| %>
             <div><dt><%= hours %>-hour change</dt><dd><%= snotel_inches(value, signed: true) %></dd></div>
@@ -97,6 +98,6 @@
       <div class="mb-3"><%= form.label :cadence_seconds, "Cadence in seconds (blank for one hour)", class: "form-label" %><%= form.number_field :cadence_seconds, min: 1, class: "form-control" %></div>
       <%= form.submit "Save acquisition settings", class: "btn btn-primary" %>
     <% end %>
-    <%= button_to "Run manual acquisition", acquire_admin_snotel_station_path(@station), method: :post, class: "btn btn-outline-primary" %>
+    <%= button_to "Run manual acquisition", acquire_admin_snotel_station_path(@station), method: :post, class: "btn btn-outline-primary", style: "margin-top: 10px" %>
   </section>
 </div>
