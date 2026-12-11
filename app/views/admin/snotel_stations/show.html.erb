@@ -1,0 +1,102 @@
+<div class="weather-monitoring">
+  <p><%= link_to "SNOTEL Stations", admin_snotel_stations_path %></p>
+  <h1><%= @station.name.presence || "Unnamed station" %> · SNOTEL</h1>
+  <section class="weather-panel">
+    <h2>Overview</h2>
+    <dl class="weather-facts">
+      <div><dt>Triplet</dt><dd><%= @station.station_triplet %> <%= snotel_map_link(@station) %></dd></div>
+      <div><dt>Location</dt><dd><%= @station.location_description.presence || "Not recorded" %> · <%= link_to "Edit", edit_admin_snotel_station_path(@station) %></dd></div>
+      <div><dt>Coordinates</dt><dd><%= [ @station.latitude, @station.longitude ].compact.join(", ").presence || "Not recorded" %></dd></div>
+      <div><dt>Elevation</dt><dd><%= @station.elevation_feet ? "#{number_with_precision(@station.elevation_feet, precision: 0, delimiter: ',')} ft" : "Not recorded" %></dd></div>
+      <div><dt>Metadata verified</dt><dd><%= weather_time(@station.metadata_verified_at) %></dd></div>
+    </dl>
+    <%= button_to "Refresh provider metadata", refresh_metadata_admin_snotel_station_path(@station), method: :post, class: "btn btn-outline-primary" %>
+    <details><summary>Available measurement series (<%= @available_series.size %>)</summary>
+      <ul>
+        <% @available_series.each do |element| %>
+          <li><%= [ element["elementCode"], element["durationName"], "ordinal #{element['ordinal']}", "height/depth #{element['heightDepth'].nil? ? 'none' : element['heightDepth']}" ].join(" · ") %></li>
+        <% end %>
+      </ul>
+    </details>
+  </section>
+  <section class="weather-panel">
+    <h2>Snow observations</h2>
+    <% if @series.empty? %><p>No hourly snow depth observations have been recorded.</p><% end %>
+    <% if @series.many? %>
+      <p>Select a sensor series:</p>
+      <ul>
+        <% @series.each do |series| %>
+          <li><%= link_to "Ordinal #{series.ordinal}, height/depth #{series.height_depth.nil? ? 'none' : series.height_depth}, #{series.period_ref}", admin_snotel_station_path(@station, series_id: series.id) %></li>
+        <% end %>
+      </ul>
+    <% end %>
+    <% if @snow_summary %>
+      <% anchor = @snow_summary[:anchor] %>
+      <% if @snow_summary[:status] == "current_unreportable" %><p class="weather-notice">The newest observation is not reportable. Any changes use the last reportable observation.</p><% end %>
+      <p class="weather-note">Sensor: ordinal <%= @selected_series.ordinal %>, height/depth <%= @selected_series.height_depth.nil? ? "none" : @selected_series.height_depth %>, hourly / <%= @selected_series.period_ref %>.</p>
+      <dl class="weather-facts">
+        <div><dt>Current snow depth</dt><dd><%= snotel_inches(@snow_summary[:status] == "available" ? anchor[:value_inches] : nil) %></dd></div>
+        <div><dt>Latest observation</dt><dd><%= weather_time(@snow_summary[:latest_observation]&.dig(:observed_at)) %></dd></div>
+        <% if @snow_summary[:status] == "current_unreportable" && anchor %><div><dt>Last reportable observation</dt><dd><%= snotel_inches(anchor[:value_inches]) %> · <%= weather_time(anchor[:observed_at]) %></dd></div><% end %>
+        <% @snow_summary[:changes].each do |hours, value| %><div><dt><%= hours %>-hour net snow accumulation</dt><dd><%= snotel_net_accumulation(value) %></dd></div><% end %>
+      </dl>
+      <p class="weather-note">Net snow accumulation is based on snow depth change, not measured new snowfall.</p>
+      <details>
+        <summary>Signed snow depth changes</summary>
+        <dl class="weather-facts">
+          <% @snow_summary[:changes].each do |hours, value| %>
+            <div><dt><%= hours %>-hour change</dt><dd><%= snotel_inches(value, signed: true) %></dd></div>
+          <% end %>
+        </dl>
+      </details>
+      <h3>Recent hourly observations</h3>
+      <div class="weather-table-scroll">
+        <table class="weather-table">
+          <thead><tr><th>Observed</th><th>Depth</th><th>Quality</th><th>Revision</th></tr></thead>
+          <tbody>
+            <% @snow_summary[:recent].each do |row| %>
+              <tr><td><%= weather_time(row[:observed_at]) %></td><td><%= snotel_inches(row[:value_inches]) %></td><td><%= row[:reportable] ? row[:quality].to_s.humanize : "Not reportable" %></td><td><%= row[:revision_sequence] || "Not recorded" %></td></tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% elsif @series.many? %><p>Choose a sensor series to inspect.</p><% end %>
+  </section>
+  <section class="weather-panel">
+    <h2>Associated resorts</h2>
+    <% if @resorts.empty? %><p>No resorts are associated.</p><% end %>
+    <ul>
+      <% @resorts.each do |resort| %>
+        <li>
+          <%= link_to resort.resort_name, admin_weather_monitoring_resort_path(resort, tab: "snow_observations", station_id: @station.id) %>
+          <%= button_to "Remove association", remove_resort_admin_snotel_station_path(@station, resort_id: resort.id), method: :delete, class: "btn btn-outline-primary" %>
+        </li>
+      <% end %>
+    </ul>
+    <% if @available_resorts.any? %>
+      <%= form_with url: associate_resort_admin_snotel_station_path(@station) do |form| %>
+        <%= form.label :resort_id, "Associate resort" %>
+        <%= form.collection_select :resort_id, @available_resorts, :id, :resort_name %>
+        <%= form.submit "Add resort", class: "btn btn-primary" %>
+      <% end %>
+    <% end %>
+  </section>
+  <section class="weather-panel">
+    <h2>Acquisition</h2>
+    <dl class="weather-facts">
+      <div><dt>Status</dt><dd><%= @acquisition.enabled? ? "Enabled" : "Disabled" %></dd></div>
+      <div><dt>Cadence</dt><dd><%= @acquisition.cadence_seconds ? "#{@acquisition.cadence_seconds} seconds" : "Default (1 hour)" %></dd></div>
+      <div><dt>Next scheduled check</dt><dd><%= weather_time(@acquisition.next_check_at) %></dd></div>
+      <div><dt>Last attempt</dt><dd><%= weather_time(@acquisition.last_attempt_at) %></dd></div>
+      <div><dt>Last success</dt><dd><%= weather_time(@acquisition.last_success_at) %></dd></div>
+      <div><dt>Last error</dt><dd><%= @acquisition.last_error_code.presence || "None recorded" %> · <%= weather_time(@acquisition.last_error_at) %></dd></div>
+      <div><dt>Consecutive failures</dt><dd><%= @acquisition.consecutive_failures %></dd></div>
+    </dl>
+    <%= form_with model: @acquisition, url: acquisition_admin_snotel_station_path(@station), method: :patch do |form| %>
+      <div><%= form.check_box :enabled %> <%= form.label :enabled, "Enable scheduled acquisition" %></div>
+      <div class="mb-3"><%= form.label :cadence_seconds, "Cadence in seconds (blank for one hour)", class: "form-label" %><%= form.number_field :cadence_seconds, min: 1, class: "form-control" %></div>
+      <%= form.submit "Save acquisition settings", class: "btn btn-primary" %>
+    <% end %>
+    <%= button_to "Run manual acquisition", acquire_admin_snotel_station_path(@station), method: :post, class: "btn btn-outline-primary" %>
+  </section>
+</div>

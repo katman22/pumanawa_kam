@@ -82,4 +82,14 @@ class SnotelStationDomainTest < ActiveSupport::TestCase
     acquisition.update!(covered_from_at: 1.day.ago, covered_through_at: Time.current)
     assert_equal 0, acquisition.consecutive_failures
   end
+  test "optional location description survives provider metadata updates" do
+    assert @station.valid?
+    assert_nil @station.location_description
+    @station.update!(location_description: "Near the base of Great Western Express")
+    metadata = JSON.parse(file_fixture("snotel/brighton_station.json").read, decimal_class: BigDecimal).first
+    verified = Nrcs::Awdb::VerifyStation.call(metadata: metadata, triplet: @station.station_triplet)
+    assert verified.success?
+    @station.update!(metadata: verified.value[:metadata], data_timezone_offset_minutes: verified.value[:offset_minutes], metadata_verified_at: Time.current)
+    assert_equal "Near the base of Great Western Express", @station.reload.location_description
+  end
 end

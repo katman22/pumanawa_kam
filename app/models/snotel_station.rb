@@ -6,6 +6,7 @@ class SnotelStation < ApplicationRecord
 
   validates :station_triplet, presence: true, uniqueness: true,
     format: { with: /\A[^:\s]+:[A-Z]{2}:SNTL\z/ }
+  validates :location_description, length: { maximum: 255 }, allow_nil: true
   validates :latitude, numericality: { greater_than_or_equal_to: -90, less_than_or_equal_to: 90 }, allow_nil: true
   validates :longitude, numericality: { greater_than_or_equal_to: -180, less_than_or_equal_to: 180 }, allow_nil: true
   validates :data_timezone_offset_minutes, numericality: { only_integer: true, greater_than_or_equal_to: -720, less_than_or_equal_to: 840 }, allow_nil: true
