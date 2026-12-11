@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_04_000001) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_11_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -357,6 +357,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_04_000001) do
     t.datetime "metadata_verified_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "location_description"
     t.index ["station_triplet"], name: "index_snotel_stations_on_station_triplet", unique: true
     t.check_constraint "data_timezone_offset_minutes IS NULL OR data_timezone_offset_minutes >= '-720'::integer AND data_timezone_offset_minutes <= 840", name: "snotel_station_offset_range"
     t.check_constraint "jsonb_typeof(metadata) = 'object'::text", name: "snotel_station_metadata_object"

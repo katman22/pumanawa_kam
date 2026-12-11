@@ -1,0 +1,30 @@
+<div class="weather-monitoring">
+  <% if @resort %>
+    <p><%= link_to "Back to Snow Observations", admin_weather_monitoring_resort_path(@resort, tab: "snow_observations", station_id: @station.id) %></p>
+  <% else %>
+    <p><%= link_to "Weather Monitoring", admin_weather_monitoring_path %></p>
+  <% end %>
+  <h1>Station location</h1>
+  <section class="weather-panel">
+    <dl class="weather-facts">
+      <div><dt>Station</dt><dd><%= @station.name.presence || "Unnamed station" %> <%= snotel_map_link(@station) %></dd></div>
+      <div><dt>Triplet</dt><dd><%= @station.station_triplet %></dd></div>
+      <% if @station.location_description.present? %><div><dt>Location</dt><dd><%= @station.location_description %></dd></div><% end %>
+      <div><dt>Elevation</dt><dd><%= @station.elevation_feet ? "#{number_with_precision(@station.elevation_feet, precision: 0, delimiter: ",")} ft" : "Not recorded" %></dd></div>
+      <div><dt>Current observed snow depth</dt><dd><%= snotel_inches(@snow_summary && @snow_summary[:status] == "available" ? @snow_summary[:anchor][:value_inches] : nil) %></dd></div>
+      <div><dt>Last observation</dt><dd><%= weather_time(@snow_summary&.dig(:latest_observation, :observed_at)) %></dd></div>
+    </dl>
+    <% unless @snow_summary %><p class="weather-note">Snow depth is unavailable until the station has one unambiguous hourly sensor series.</p><% end %>
+    <% if @snow_summary && @snow_summary[:status] == "current_unreportable" %><p class="weather-notice">The newest observation is not reportable.</p><% end %>
+    <% if @station.errors.any? %>
+      <div class="weather-notice"><%= @station.errors.full_messages.to_sentence %></div>
+    <% end %>
+    <%= form_with model: @station, url: admin_snotel_station_path(@station, resort_id: @resort&.id) do |form| %>
+      <div class="mb-3">
+        <%= form.label :location_description, "Location description", class: "form-label" %>
+        <%= form.text_field :location_description, class: "form-control", maxlength: 255 %>
+      </div>
+      <%= form.submit "Save location", class: "btn btn-primary" %>
+    <% end %>
+  </section>
+</div>

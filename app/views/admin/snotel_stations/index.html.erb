@@ -1,0 +1,31 @@
+<div class="weather-monitoring">
+  <h1>SNOTEL Stations</h1>
+  <p><%= link_to "Add Station", new_admin_snotel_station_path, class: "btn btn-primary" %></p>
+  <% if @stations.empty? %>
+    <p>No SNOTEL stations are registered.</p>
+  <% else %>
+    <div class="weather-table-scroll">
+      <table class="weather-table">
+        <thead><tr><th>Station</th><th>Triplet</th><th>Location</th><th>Elevation</th><th>Current snow depth</th><th>Latest observation</th><th>Resorts</th><th>Acquisition</th><th>Last success</th></tr></thead>
+        <tbody>
+          <% @stations.each do |station| %>
+            <% reading = @index_observations[station.id] %>
+            <% depth = snotel_index_depth(reading, unambiguous: @unambiguous_station_ids.include?(station.id)) %>
+            <tr>
+              <td><%= link_to station.name.presence || "Unnamed station", admin_snotel_station_path(station) %></td>
+              <td><%= station.station_triplet %></td>
+              <td><%= station.location_description.presence || "Not recorded" %></td>
+              <td><%= station.elevation_feet ? "#{number_with_precision(station.elevation_feet, precision: 0, delimiter: ',')} ft" : "Not recorded" %></td>
+              <td><%= snotel_inches(depth) %></td>
+              <td><%= weather_time(reading&.observed_at) %></td>
+              <td><%= station.resorts.map(&:resort_name).join(", ").presence || "None" %></td>
+              <td><%= station.snotel_station_acquisition&.enabled? ? "Enabled" : "Disabled" %></td>
+              <td><%= weather_time(station.snotel_station_acquisition&.last_success_at) %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <p class="weather-note">Snow depth is unavailable when the latest observation is not reportable or multiple sensor series exist.</p>
+  <% end %>
+</div>

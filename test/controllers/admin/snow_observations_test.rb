@@ -116,4 +116,30 @@ class AdminSnowObservationsTest < ActionDispatch::IntegrationTest
     get snow_path
     assert_response :forbidden
   end
+  test "location and map link use station coordinates and accumulation preserves signed history" do
+    snotel = station(366)
+    snotel.update!(latitude: BigDecimal("40.5986"), longitude: BigDecimal("-111.5845"), location_description: "Near the lift")
+    observation(snotel, at: NOW, inches: 40)
+    observation(snotel, at: NOW - 12.hours, inches: 34)
+    observation(snotel, at: NOW - 24.hours, inches: 44)
+    observation(snotel, at: NOW - 48.hours, inches: 40)
+    get snow_path
+    assert_response :success
+    assert_select ".weather-tab-content", text: /Near the lift/
+    assert_select ".weather-tab-content", text: /9,000 ft/
+    assert_select "a[target='_blank'][rel='noopener noreferrer'][href=?]", "https://www.google.com/maps/search/?api=1&query=40.5986,-111.5845"
+    assert_select ".weather-tab-content", text: /12-hour net snow accumulation.*6″/m
+    assert_select ".weather-tab-content", text: /24-hour net snow accumulation.*0″/m
+    assert_select ".weather-tab-content", text: /48-hour net snow accumulation.*0″/m
+    assert_select "details", text: /24-hour snow depth change.*-4″/m
+    assert_select "a[href=?]", edit_admin_snotel_station_path(snotel, resort_id: @resort.id, locale: :en)
+  end
+
+  test "unavailable accumulation stays unavailable and map is omitted without coordinates" do
+    snotel = station(366)
+    observation(snotel, at: NOW, inches: 40)
+    get snow_path
+    assert_select ".weather-tab-content", text: /12-hour net snow accumulation.*Unavailable/m
+    assert_select "a[target='_blank']", count: 0
+  end
 end
