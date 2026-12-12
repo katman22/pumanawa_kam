@@ -118,7 +118,7 @@ module WeatherMonitoring
 
     def relevant_resorts(record)
       scope = ResortWeatherMonitor.where(enabled: true, provider: "noaa").joins(:resort)
-        .where(resorts: { slug: EvaluateResort::ALLOWED_RESORT_TYPES }).includes(:resort)
+        .where(resorts: { slug: ResortEligibility::ALERT_SIGNAL_SLUGS }).includes(:resort)
       scope = scope.where(resort_id: Array(@resorts).map(&:id)) if @resorts
       scope.filter_map do |monitor|
         resort = monitor.resort

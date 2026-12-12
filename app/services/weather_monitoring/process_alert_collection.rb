@@ -20,7 +20,7 @@ module WeatherMonitoring
       end
       # Resort deliberately has no new association for this scheduling feature.
       consumers = @resorts || Resort.where(id: ResortWeatherMonitor.where(enabled: true, provider: "noaa").select(:resort_id))
-        .where(slug: EvaluateResort::ALLOWED_RESORT_TYPES)
+        .where(slug: ResortEligibility::ALERT_SIGNAL_SLUGS)
       points = consumers.each_with_object({}) do |resort, context|
         next unless @query["type"] == "point" && @query["latitude"] == resort.latitude && @query["longitude"] == resort.longitude
 

@@ -1,7 +1,7 @@
 class Admin::WeatherMonitoringController < Admin::BaseController
   before_action :require_canyon_admin!
-  before_action :set_monitor, except: [ :index, :alerts, :history ]
-  before_action :require_brighton_pilot!, only: [ :enable, :disable, :evaluate, :probe ]
+  before_action :set_monitor, except: [ :index, :alerts, :history, :new, :create ]
+  before_action :require_approved_resort!, only: [ :enable, :disable, :evaluate, :probe ]
 
   HISTORY_LIMIT = 25
   SUMMARY_COLUMNS = %i[id resort_id source_updated_at first_fetched_at source_key forecast_window_start forecast_window_end content_sha256 normalization_version summary quality].freeze
@@ -12,7 +12,22 @@ class Admin::WeatherMonitoringController < Admin::BaseController
     @monitors = ResortWeatherMonitor.includes(:resort).joins(:resort).order("resorts.resort_name", :id).to_a
     @observations = WeatherForecastObservation.select(*SUMMARY_COLUMNS)
       .where(id: @monitors.filter_map(&:current_forecast_observation_id)).index_by(&:id)
-    @pilot_resort = Resort.find_by(slug: "brighton") unless @monitors.any? { |monitor| monitor.resort.slug == "brighton" }
+  end
+
+  def new
+    load_available_resorts
+  end
+
+  def create
+    resort = Resort.find_by(id: params[:resort_id])
+    result = ::WeatherMonitoring::CreateMonitor.call(resort: resort)
+    if result.success?
+      redirect_to admin_weather_monitoring_resort_path(result.value.fetch(:monitor).resort), notice: "Monitor created. Enable it when ready.", status: :see_other
+    else
+      @creation_error = result.value.fetch(:code)
+      load_available_resorts
+      render :new, status: :unprocessable_entity
+    end
   end
 
   def alerts
@@ -98,18 +113,27 @@ class Admin::WeatherMonitoringController < Admin::BaseController
     @snow_series.first if @snow_series.one?
   end
 
+  def load_available_resorts
+    @available_resorts = Resort.where(slug: ::WeatherMonitoring::ResortEligibility::FORECAST_SLUGS)
+      .where.not(id: ResortWeatherMonitor.select(:resort_id)).order(:resort_name)
+  end
+
   def set_monitor
     @resort = Resort.find(params[:id])
     @monitor = ResortWeatherMonitor.find_by(resort_id: @resort.id) || ResortWeatherMonitor.new(resort: @resort)
   end
 
-  def require_brighton_pilot!
-    head :forbidden unless @resort.slug == "brighton"
+  def require_approved_resort!
+    head :forbidden unless ::WeatherMonitoring::ResortEligibility.forecast?(@resort)
   end
 
   def change_enabled(value)
+    unless @monitor.persisted?
+      return redirect_to admin_weather_monitoring_new_path, alert: "Create the monitor before changing its status.", status: :see_other
+    end
+
     if @monitor.update(enabled: value)
-      redirect_to admin_weather_monitoring_resort_path(@resort), notice: "Brighton monitoring #{value ? 'enabled' : 'disabled'}.", status: :see_other
+      redirect_to admin_weather_monitoring_resort_path(@resort), notice: "#{@resort.resort_name} monitoring #{value ? 'enabled' : 'disabled'}.", status: :see_other
     else
       redirect_to admin_weather_monitoring_resort_path(@resort), alert: "Monitor could not be changed. Refresh and try again.", status: :see_other
     end
@@ -118,6 +142,10 @@ class Admin::WeatherMonitoringController < Admin::BaseController
   end
 
   def run_evaluation(probe:)
+    unless @monitor.persisted?
+      return redirect_to admin_weather_monitoring_new_path, alert: "Create the monitor before running an evaluation.", status: :see_other
+    end
+
     result = ::WeatherMonitoring::RunEvaluation.call(resort: @resort, persist: true, probe: probe)
     if result.success?
       redirect_to admin_weather_monitoring_resort_path(@resort, tab: "decisions"), notice: "#{probe ? 'Discovery probe' : 'Detailed evaluation'} completed. Review the stored decision below.", status: :see_other

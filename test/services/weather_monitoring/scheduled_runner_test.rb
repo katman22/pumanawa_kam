@@ -90,6 +90,29 @@ class WeatherMonitoringScheduledRunnerTest < ActiveSupport::TestCase
     end
   end
 
+  test "due approved resorts run independently when one evaluation fails" do
+    monitor
+    others = %w[solitude alta snowbird].map.with_index do |slug, index|
+      resort = Resort.create!(resort_name: "Scheduled #{slug}", slug: slug, latitude: 40.6 + index * 0.01, longitude: -111.6)
+      @resort_ids << resort.id
+      ResortWeatherMonitor.create!(resort: resort, enabled: true)
+      resort
+    end
+    unapproved = Resort.create!(resort_name: "Not approved", slug: "unapproved", latitude: 40, longitude: -111)
+    @resort_ids << unapproved.id
+    ResortWeatherMonitor.create!(resort: unapproved, enabled: true)
+    [ @resort, *others ].each do |resort|
+      outcome = resort.slug == "alta" ? ServiceResult.new(success: false, value: { code: "transport_error" }) : evaluation
+      WeatherMonitoring::EvaluateResort.expects(:call).with(resort: resort, persist: true, probe: false, evaluation_at: ANCHOR).returns(outcome)
+    end
+    result = schedule
+    assert result.failure?
+    assert_equal 4, result.value[:candidate_count]
+    assert_equal 4, result.value[:invoked_count]
+    assert_equal 3, result.value[:successful_count]
+    assert_equal 1, result.value[:failed_count]
+  end
+
   test "rate limit backoff overrides old detailed deadline and resumes at equality" do
     monitor(last_error_code: "rate_limited", next_check_at: ANCHOR - 1.day, next_probe_at: ANCHOR + 1.hour)
     WeatherMonitoring::EvaluateResort.expects(:call).never

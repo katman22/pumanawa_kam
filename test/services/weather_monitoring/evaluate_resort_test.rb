@@ -38,12 +38,43 @@ class WeatherEvaluateResortTest < ActiveSupport::TestCase
     assert_equal before, @resort.reload.attributes
   end
 
-  test "persist requires explicit enable and only Brighton is pilot eligible" do
+  test "persist requires explicit enable and unapproved resorts are rejected" do
     assert_equal "monitor_disabled", evaluate(persist: true).value[:code]
     refute ResortWeatherMonitor.find_by!(resort: @resort).enabled?
     other = Resort.create!(resort_name: "Other weather test", slug: "other-weather", latitude: 40, longitude: -111)
     assert_equal WeatherMonitoring::EvaluateResort::RESORT_NOT_ALLOWED, WeatherMonitoring::EvaluateResort.call(resort: other, persist: true).value[:code]
     assert_equal 1, ResortWeatherMonitor.count
+  end
+
+  test "all approved resorts use their own coordinates for forecast mapping" do
+    %w[brighton solitude alta snowbird].each_with_index do |slug, index|
+      resort = slug == "brighton" ? @resort : Resort.create!(resort_name: "Forecast #{slug}", slug: slug, latitude: 40.61 + index * 0.01, longitude: -111.62)
+      mapping = @mapping.merge("latitude" => resort.latitude, "longitude" => resort.longitude)
+      Noaa::Forecast::Point.expects(:call).with(latitude: resort.latitude, longitude: resort.longitude).returns(success(mapping))
+      result = WeatherMonitoring::EvaluateResort.call(resort: resort, evaluation_at: ANCHOR)
+      assert result.success?, "#{slug}: #{result.value.inspect}"
+      assert_equal slug, result.value[:resort]
+    end
+  end
+
+  test "successful forecasts retain separate mappings and evidence for two resorts" do
+    other = Resort.create!(resort_name: "Solitude forecast", slug: "solitude", latitude: 40.62, longitude: -111.59)
+    first = enabled_monitor
+    second = ResortWeatherMonitor.create!(resort: other, enabled: true)
+    Noaa::Forecast::Point.expects(:call).with(latitude: @resort.latitude, longitude: @resort.longitude).returns(success(@mapping))
+    other_mapping = @mapping.merge("latitude" => other.latitude, "longitude" => other.longitude)
+    Noaa::Forecast::Point.expects(:call).with(latitude: other.latitude, longitude: other.longitude).returns(success(other_mapping))
+    [ @resort, other ].each do |resort|
+      result = WeatherMonitoring::EvaluateResort.call(resort: resort, persist: true, evaluation_at: ANCHOR)
+      assert result.success?, result.value.inspect
+    end
+    first.reload
+    second.reload
+    assert_equal @resort.latitude, first.mapping["latitude"]
+    assert_equal other.latitude, second.mapping["latitude"]
+    assert_equal @resort.id, first.current_forecast_observation.resort_id
+    assert_equal other.id, second.current_forecast_observation.resort_id
+    refute_equal first.current_forecast_observation_id, second.current_forecast_observation_id
   end
 
   test "persist records coherent evidence and exact repeated fetch still evaluates" do

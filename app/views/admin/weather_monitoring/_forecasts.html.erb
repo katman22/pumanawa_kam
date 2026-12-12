@@ -1,8 +1,6 @@
   <p class="weather-note">Snowfall is shown in inches. Forecast figures are stored snapshots of their recorded 120-hour windows. Opening this page does not refresh NOAA data. Times use the resort mapping timezone, or Mountain Time when unavailable.</p>
 
-  <% if @pilot_resort %>
-    <p class="weather-notice">Brighton has no monitor configured. <%= link_to "Open Brighton pilot", admin_weather_monitoring_resort_path(@pilot_resort) %> to enable it explicitly.</p>
-  <% end %>
+  <p><%= link_to "Add Monitor", admin_weather_monitoring_new_path, class: "btn btn-primary" %></p>
   <% if @monitors.empty? %>
     <p>No weather monitors are configured.</p>
   <% end %>

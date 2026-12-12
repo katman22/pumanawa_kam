@@ -123,6 +123,8 @@ Rails.application.routes.draw do
 
     get "weather_monitoring", to: "weather_monitoring#index", as: :weather_monitoring
     scope "weather_monitoring", as: :weather_monitoring do
+      get "new", to: "weather_monitoring#new", as: :new
+      post "", to: "weather_monitoring#create"
       get "alerts", to: "weather_monitoring#alerts", as: :alerts
       get "history", to: "weather_monitoring#history", as: :history
       resources :resorts, only: :show, controller: "weather_monitoring" do

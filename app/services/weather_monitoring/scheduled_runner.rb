@@ -25,7 +25,7 @@ module WeatherMonitoring
 
     def candidates
       ResortWeatherMonitor.joins(:resort).includes(:resort)
-        .where(enabled: true, provider: "noaa", resorts: { slug: EvaluateResort::ALLOWED_RESORT_TYPES })
+        .where(enabled: true, provider: "noaa", resorts: { slug: ResortEligibility::FORECAST_SLUGS })
         .where("next_check_at IS NULL OR next_check_at <= :now OR next_probe_at IS NULL OR next_probe_at <= :now", now: @summary[:started_at])
         .order(:id)
     end

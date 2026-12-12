@@ -6,7 +6,6 @@ module WeatherMonitoring
 
     RESORT_MISSING = "resort_missing"
     RESORT_NOT_ALLOWED = "pilot_resorts_only"
-    ALLOWED_RESORT_TYPES = [ "brighton" ]
     MONITOR_CLASS = ResortWeatherMonitor
 
     def initialize(resort:, persist: false, probe: false, fetch_alerts: true, evaluation_at: Time.current)
@@ -15,7 +14,7 @@ module WeatherMonitoring
 
     def call
       return failed(code: RESORT_MISSING) unless resort&.persisted?
-      return failed(code: RESORT_NOT_ALLOWED) unless ALLOWED_RESORT_TYPES.include?(resort.slug)
+      return failed(code: RESORT_NOT_ALLOWED) unless ResortEligibility.forecast?(resort)
       @monitor = resolve_monitor
 
       return failed(code: "monitor_disabled") if persist && !monitor.enabled?
