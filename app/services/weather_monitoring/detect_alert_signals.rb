@@ -8,7 +8,7 @@ module WeatherMonitoring
     end
 
     def call
-      return failed(code: "pilot_resorts_only") unless @resort&.persisted? && EvaluateResort::ALLOWED_RESORT_TYPES.include?(@resort.slug)
+      return failed(code: "pilot_resorts_only") unless @resort&.persisted? && ResortEligibility::ALERT_SIGNAL_SLUGS.include?(@resort.slug)
       return failed(code: "monitor_disabled") unless ResortWeatherMonitor.exists?(resort_id: @resort.id, enabled: true, provider: "noaa")
 
       # Active-only responses cannot reliably expose explicit cancellations or

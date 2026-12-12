@@ -13,7 +13,7 @@ module WeatherMonitoring
     def call
       resort = @resort_input.is_a?(Resort) ? @resort_input : Resort.find_by(id: @resort_input)
       return execution_result(failed(code: EvaluateResort::RESORT_MISSING)) unless resort&.persisted?
-      return execution_result(failed(code: EvaluateResort::RESORT_NOT_ALLOWED)) unless EvaluateResort::ALLOWED_RESORT_TYPES.include?(resort.slug)
+      return execution_result(failed(code: EvaluateResort::RESORT_NOT_ALLOWED)) unless ResortEligibility.forecast?(resort)
 
       ResortWeatherMonitor.connection_pool.with_connection do |connection|
         # Session advisory locks survive transaction rollback. Refuse enclosing
@@ -60,7 +60,7 @@ module WeatherMonitoring
       end
       at = Time.current.utc
       @execution[:evaluation_at] = at
-      return successful(code: "pilot_resorts_only") unless EvaluateResort::ALLOWED_RESORT_TYPES.include?(resort.slug)
+      return successful(code: "pilot_resorts_only") unless ResortEligibility.forecast?(resort)
       return successful(code: "monitor_missing") unless monitor
       return successful(code: "monitor_disabled") unless monitor.enabled?
       return successful(code: "unsupported_provider") unless monitor.provider == "noaa"

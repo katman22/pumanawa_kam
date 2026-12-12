@@ -37,7 +37,7 @@ module WeatherMonitoring
     private
 
     def unavailable_reason(monitor)
-      return "pilot_only" unless EvaluateResort::ALLOWED_RESORT_TYPES.include?(@resort.slug)
+      return "pilot_only" unless ResortEligibility.forecast?(@resort)
       return "monitor_missing" unless monitor
       return "monitor_disabled" unless monitor.enabled?
       return "unsupported_provider" unless monitor.provider == "noaa"

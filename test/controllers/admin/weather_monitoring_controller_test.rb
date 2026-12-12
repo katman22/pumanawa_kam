@@ -128,15 +128,16 @@ class AdminWeatherMonitoringControllerTest < ActionDispatch::IntegrationTest
     assert_select "#alert-history pre", text: /references/
   end
 
-  test "empty monitoring overview provides safe Brighton entry and GET creates nothing" do
+  test "empty monitoring overview provides monitor creation and GET creates nothing" do
     @monitor.destroy!
     get admin_weather_monitoring_path
     assert_response :success
-    assert_select "a[href=?]", admin_weather_monitoring_resort_path(@resort, locale: :en), text: "Open Brighton pilot"
+    assert_select "a[href=?]", admin_weather_monitoring_new_path(locale: :en), text: "Add Monitor"
     assert_no_difference "ResortWeatherMonitor.count" do
       get monitor_path
     end
-    assert_select "form[action=?]", enable_admin_weather_monitoring_resort_path(@resort, locale: :en)
+    assert_select "form[action=?]", enable_admin_weather_monitoring_resort_path(@resort, locale: :en), count: 0
+    assert_select "a[href=?]", admin_weather_monitoring_new_path(locale: :en), text: "Add Monitor"
   end
 
   test "roles enforce reads and controls server side and navigation follows capability" do

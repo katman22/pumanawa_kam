@@ -11,7 +11,8 @@ module Noaa
         lat, lon = Float(@latitude), Float(@longitude)
         return failed(code: "invalid_coordinates") unless lat.finite? && lon.finite? && lat.between?(-90, 90) && lon.between?(-180, 180)
 
-        result = Noaa::Request.call(url: "https://api.weather.gov/points/#{lat},#{lon}")
+        point = format("%.4f,%.4f", lat, lon)
+        result = Noaa::Request.call(url: "https://api.weather.gov/points/#{point}")
         return result if result.failure?
 
         properties = result.value.dig("body", "properties")

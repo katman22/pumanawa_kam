@@ -19,6 +19,18 @@ class NoaaMonitoringAdaptersTest < Minitest::Test
     assert Noaa::Forecast::Point.call(latitude: 40, longitude: -111).failure?
   end
 
+  def test_solitude_point_request_rounds_coordinates_but_preserves_mapping_coordinates
+    latitude = 40.624079
+    longitude = -111.5977
+    HTTParty.expects(:get).with("https://api.weather.gov/points/40.6241,-111.5977", anything)
+      .returns(http_response(fixture("brighton_points")))
+
+    result = Noaa::Forecast::Point.call(latitude: latitude, longitude: longitude)
+    assert result.success?, result.value.inspect
+    assert_equal latitude, result.value["latitude"]
+    assert_equal longitude, result.value["longitude"]
+  end
+
   def test_timeout_is_bounded_to_two_attempts
     HTTParty.expects(:get).twice.raises(Net::ReadTimeout)
     result = Noaa::Forecast::Point.call(latitude: 40, longitude: -111)

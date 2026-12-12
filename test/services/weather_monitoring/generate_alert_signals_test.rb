@@ -54,6 +54,38 @@ class WeatherGenerateAlertSignalsTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::ReadOnlyRecord) { signal.weather_alert_signal_resorts.first.destroy! }
   end
 
+  test "additional approved forecast monitors do not expand independent alert consumers" do
+    %w[solitude alta snowbird].each_with_index do |slug, index|
+      resort = Resort.create!(resort_name: "Alert boundary #{slug}", slug: slug, latitude: 40.61 + index * 0.01, longitude: -111.6)
+      mapping = @mapping.merge("latitude" => resort.latitude, "longitude" => resort.longitude)
+      ResortWeatherMonitor.create!(resort: resort, enabled: true, mapping: mapping)
+    end
+    record = observation
+    result = generate(record)
+    assert result.success?
+    assert_equal [ @resort.id ], WeatherAlertSignal.first.resorts.pluck(:id)
+    assert_equal [ "brighton" ], WeatherMonitoring::ResortEligibility::ALERT_SIGNAL_SLUGS
+  end
+
+  test "collection processing keeps the default independent alert consumer set Brighton-only" do
+    %w[solitude alta snowbird].each_with_index do |slug, index|
+      resort = Resort.create!(resort_name: "Collection #{slug}", slug: slug, latitude: 40.61 + index * 0.01, longitude: -111.6)
+      ResortWeatherMonitor.create!(resort: resort, enabled: true)
+      assert_equal "pilot_resorts_only", WeatherMonitoring::DetectAlertSignals.call(resort: resort).value[:code]
+    end
+    generated = ServiceResult.new(success: true, value: { outcomes: [], created_count: 0 })
+    WeatherMonitoring::GenerateAlertSignals.expects(:call).with do |observations:, resorts:, detected_at:, point_matches:|
+      assert_equal [ @resort.id ], resorts.map(&:id)
+      assert_equal [ 123 ], observations
+      assert_equal ANCHOR, detected_at
+      assert_equal [ @resort.id ], point_matches.keys
+      true
+    end.returns(generated)
+    result = WeatherMonitoring::ProcessAlertCollection.call(query: { "type" => "point", "latitude" => @resort.latitude, "longitude" => @resort.longitude },
+      observations: [ 123 ], detected_at: ANCHOR, since: ANCHOR - 24.hours)
+    assert result.success?
+  end
+
   test "identical retrieval and repeated processing create no duplicate evidence signals or associations" do
     record = observation
     assert generate(record).success?

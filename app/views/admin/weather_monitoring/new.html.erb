@@ -1,0 +1,26 @@
+<div class="weather-monitoring">
+  <p><%= link_to "Weather Monitoring", admin_weather_monitoring_path %></p>
+  <h1>Add Monitor</h1>
+  <p>New monitors start disabled. Enable monitoring explicitly after creation.</p>
+  <% if @creation_error %>
+    <p class="weather-notice" role="alert">Monitor could not be created: <%= @creation_error.humanize %>.</p>
+  <% end %>
+  <section class="weather-panel">
+    <dl class="weather-facts">
+      <div><dt>Provider</dt><dd>NOAA</dd></div>
+      <div><dt>Initial status</dt><dd>Disabled</dd></div>
+      <div><dt>Evaluation cadence</dt><dd>Automatic</dd></div>
+    </dl>
+    <% if @available_resorts.any? %>
+      <%= form_with url: admin_weather_monitoring_path, method: :post do |form| %>
+        <div class="mb-3">
+          <%= form.label :resort_id, "Resort", class: "form-label" %>
+          <%= form.collection_select :resort_id, @available_resorts, :id, :resort_name, { prompt: "Select a resort" }, { required: true, class: "form-control" } %>
+        </div>
+        <%= form.submit "Create monitor", class: "btn btn-primary" %>
+      <% end %>
+    <% else %>
+      <p>All eligible resorts already have monitors, or no eligible resorts are registered.</p>
+    <% end %>
+  </section>
+</div>

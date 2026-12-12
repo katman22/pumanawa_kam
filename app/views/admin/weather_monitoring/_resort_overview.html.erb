@@ -15,19 +15,23 @@
       <div><dt>Mapping checked</dt><dd><%= weather_time(@monitor.mapping_checked_at, mapping: @monitor.mapping) %></dd></div>
       <div><dt>Alerts</dt><dd><%= weather_alert_status(@monitor) %><small><%= weather_time(@monitor.last_alert_checked_at, mapping: @monitor.mapping) %></small></dd></div>
     </dl>
-    <% if @resort.slug == "brighton" %>
-      <div class="weather-controls" aria-label="Brighton pilot controls">
+    <% if WeatherMonitoring::ResortEligibility.forecast?(@resort) && @monitor.persisted? %>
+      <div class="weather-controls" aria-label="Monitor controls">
         <% if @monitor.enabled? %>
-          <%= button_to "Disable Brighton monitoring", disable_admin_weather_monitoring_resort_path(@resort), method: :patch, class: "btn btn-outline-primary" %>
+          <%= button_to "Disable monitoring", disable_admin_weather_monitoring_resort_path(@resort), method: :patch, class: "btn btn-outline-primary" %>
         <% else %>
-          <%= button_to "Enable Brighton monitoring", enable_admin_weather_monitoring_resort_path(@resort), method: :patch, class: "btn btn-primary" %>
+          <%= button_to "Enable monitoring", enable_admin_weather_monitoring_resort_path(@resort), method: :patch, class: "btn btn-primary" %>
         <% end %>
         <%= button_to "Run evaluation", evaluate_admin_weather_monitoring_resort_path(@resort), method: :post, disabled: !@monitor.enabled?, class: "btn btn-primary" %>
         <%= button_to "Run discovery probe", probe_admin_weather_monitoring_resort_path(@resort), method: :post, disabled: !@monitor.enabled?, class: "btn btn-outline-primary" %>
       </div>
-      <p class="weather-note">These forecast pilot actions run synchronously and record evidence. Geographic alert acquisition is separate and read-only in <%= link_to "Alerts", admin_weather_monitoring_alerts_path %>.</p>
+      <p class="weather-note">These forecast actions run synchronously and record evidence. Geographic alert acquisition is separate and read-only in <%= link_to "Alerts", admin_weather_monitoring_alerts_path %>.</p>
     <% else %>
-      <p>Manual controls are limited to the Brighton pilot.</p>
+      <% if WeatherMonitoring::ResortEligibility.forecast?(@resort) %>
+        <p><%= link_to "Add Monitor", admin_weather_monitoring_new_path %></p>
+      <% else %>
+        <p>Monitoring is not available for this resort.</p>
+      <% end %>
     <% end %>
   </section>
   <section class="weather-panel" aria-labelledby="forecast-summary-heading">

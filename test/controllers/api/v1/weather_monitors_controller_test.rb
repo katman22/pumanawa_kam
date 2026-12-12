@@ -94,6 +94,28 @@ class Api::V1::WeatherMonitorsControllerTest < ActionDispatch::IntegrationTest
     assert_nil response.parsed_body["forecast"]
   end
 
+  test "approved resort uses existing snapshot and unavailable contracts" do
+    resort = Resort.create!(resort_name: "Solitude", slug: "solitude", latitude: 40.62, longitude: -111.59)
+    HomeResort.create!(user: @user, resort: resort, kind: :subscribed)
+    assert_equal "monitor_missing", summary(resort).dig("availability", "reason")
+    monitor = ResortWeatherMonitor.create!(resort: resort)
+    assert_equal "monitor_disabled", summary(resort).dig("availability", "reason")
+    monitor.update!(enabled: true)
+    assert_equal "no_snapshot", summary(resort).dig("availability", "reason")
+    observation = WeatherMonitoring::RecordObservation.call(resort: resort, normalized: @data, snapshot: snapshot(@data), fetched_at: ANCHOR).value[:observation]
+    monitor.update!(current_forecast_observation: observation, last_success_at: ANCHOR)
+    body = summary(resort)
+    assert_response :success
+    assert_equal 1, body["schema_version"]
+    assert_equal "solitude", body.dig("resort", "slug")
+    assert_equal "available", body.dig("availability", "state")
+    assert_equal observation.id, body.dig("forecast", "observation_id")
+    assert_equal %w[availability forecast generated_at monitoring resort schema_version], body.keys.sort
+    outsider = User.create!(role: "user", status: "active")
+    summary(resort, headers: headers_for(outsider))
+    assert_response :forbidden
+  end
+
   test "auth entitlement and account boundaries remain server authoritative" do
     summary(headers: {})
     assert_response :unauthorized
