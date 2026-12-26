@@ -176,6 +176,7 @@ Rails.application.routes.draw do
 
       # Weather
       get "weather/monitor", to: "weather_monitors#show"
+      get "resorts/:resort_slug/snow_observations", to: "snow_observations#show"
       get "weather/index"
       get "weather/forecasts"
       get "weather/hourly"

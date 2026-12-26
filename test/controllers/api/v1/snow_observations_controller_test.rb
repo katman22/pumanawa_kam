@@ -1,0 +1,154 @@
+require "test_helper"
+
+class Api::V1::SnowObservationsControllerTest < ActionDispatch::IntegrationTest
+  NOW = Time.utc(2026, 12, 26, 18)
+
+  setup do
+    travel_to NOW
+    @user = User.create!(role: "user", status: "active")
+    @resort = Resort.create!(resort_name: "Example", slug: "example", latitude: 40, longitude: -111)
+    @station = station(101)
+    HTTParty.stubs(:get).raises("unexpected provider request")
+    Nrcs::Awdb::Request.expects(:call).never
+    Snotel::AcquireStation.expects(:call).never
+    Snotel::ScheduledRunner.expects(:call).never
+  end
+
+  teardown { travel_back }
+
+  def station(number)
+    record = SnotelStation.create!(station_triplet: "#{number}:UT:SNTL", name: "Station #{number}", elevation_feet: 9000)
+    ResortSnotelStation.create!(resort: @resort, snotel_station: record)
+    record
+  end
+
+  def observation(station: @station, element: "SNWD", at: NOW, value: 0, ordinal: 1, reportable: true, status: "present")
+    observation = station.snotel_observations.create!(element_code: element, ordinal: ordinal, height_depth_key: "none",
+      observed_at: at, duration: "HOURLY", period_ref: "END")
+    revise(observation, value: value, reportable: reportable, status: status)
+    observation
+  end
+
+  def revise(observation, value:, reportable: true, status: "present")
+    mm = value.nil? ? nil : value.to_r * Rational(127, 5)
+    observation.revisions.create!(sequence: observation.revisions.count + 1, provider_evidence: "{}", evidence_digest: "digest",
+      source_timestamp: "2026-12-26 10:00", source_offset_minutes: -480, value_status: status,
+      quality: reportable ? "validated_raw" : "suspect", reportable: reportable,
+      canonical_numerator: mm&.numerator, canonical_denominator: mm&.denominator, canonical_unit: mm && "mm",
+      normalization_version: 1, received_at: NOW)
+  end
+
+  def headers(user = @user)
+    { "Authorization" => "Bearer #{JwtToken.issue({ user_id: user.id })}" }
+  end
+
+  def fetch(user: @user, slug: @resort.slug)
+    get "/api/v1/resorts/#{slug}/snow_observations", headers: headers(user)
+    response.parsed_body
+  end
+
+  test "free and subscribed users receive the same station observations without home selection" do
+    observation(value: 0)
+    body = fetch
+    assert_response :success
+    assert_equal "private, no-store", response.headers["Cache-Control"]
+    assert_equal 1, body["schema_version"]
+    assert_equal 0.0, body.dig("stations", 0, "snow_depth_series", 0, "latest", "value")
+    assert_equal "NRCS SNOTEL", body.dig("stations", 0, "source")
+    @user.entitlement_snapshots.create!(active: true, tier: "pro", version: 2, features: [], source: {})
+    assert_equal body["stations"], fetch["stations"]
+  end
+
+  test "authentication, inactive accounts and missing resorts" do
+    get "/api/v1/resorts/example/snow_observations"
+    assert_response :unauthorized
+    get "/api/v1/resorts/example/snow_observations", headers: { "Authorization" => "Bearer invalid" }
+    assert_response :unauthorized
+    @user.update!(status: "disabled")
+    fetch
+    assert_response :unauthorized
+    @user.update!(status: "active", deleted_at: NOW)
+    fetch
+    assert_response :unauthorized
+    @user.update!(deleted_at: nil)
+    fetch(slug: "missing")
+    assert_response :not_found
+  end
+
+  test "empty resort, multiple stations and independently timed water equivalent" do
+    empty = Resort.create!(resort_name: "Empty", slug: "empty", latitude: 40, longitude: -111)
+    assert_empty fetch(slug: empty.slug)["stations"]
+    second = station(102)
+    observation(value: 42)
+    observation(element: "WTEQ", at: NOW - 2.hours, value: 8)
+    observation(station: second, value: 12)
+    rows = fetch["stations"]
+    assert_equal [ "101:UT:SNTL", "102:UT:SNTL" ], rows.map { |row| row["triplet"] }
+    assert_equal 42.0, rows[0].dig("snow_depth_series", 0, "latest", "value")
+    water = rows[0].dig("snow_water_equivalent_series", 0, "latest")
+    assert_equal 8.0, water["value"]
+    assert_equal (NOW - 2.hours).iso8601(3), Time.iso8601(water["observed_at"]).utc.iso8601(3)
+  end
+
+  test "exact 24 hour differences preserve positive negative and zero; missing is null" do
+    [ [ 1, 42, 40 ], [ 2, 38, 40 ], [ 3, 40, 40 ] ].each do |ordinal, current, old|
+      observation(ordinal: ordinal, at: NOW, value: current)
+      observation(ordinal: ordinal, at: NOW - 24.hours, value: old)
+    end
+    observation(ordinal: 4, value: 7)
+    series = fetch.dig("stations", 0, "snow_depth_series")
+    assert_equal [ 2.0, -2.0, 0.0, nil ], series.map { |row| row["change_24h"]&.fetch("value") }
+    assert_equal [ 1, 2, 3, 4 ], series.map { |row| row.dig("series", "ordinal") }
+  end
+
+  test "latest unreportable revision is not replaced by history or a depth change" do
+    current = observation(value: 40)
+    revise(current, value: nil, reportable: false, status: "null")
+    observation(at: NOW - 1.hour, value: 39)
+    observation(at: NOW - 24.hours, value: 35)
+    reading = fetch.dig("stations", 0, "snow_depth_series", 0)
+    assert_equal "current_unreportable", reading["status"]
+    assert_nil reading.dig("latest", "value")
+    assert_equal "null", reading.dig("latest", "value_status")
+    assert_equal 39.0, reading.dig("last_reportable", "value")
+    assert_nil reading["change_24h"]
+  end
+
+  test "non-reportable exact baseline is not used and water series has independent current status" do
+    observation(value: 40)
+    observation(at: NOW - 24.hours, value: 39, reportable: false)
+    observation(element: "WTEQ", at: NOW - 2.hours, value: 5)
+    observation(element: "WTEQ", at: NOW - 1.hour, value: nil, reportable: false, status: "missing_field")
+    station = fetch.dig("stations", 0)
+    assert_nil station.dig("snow_depth_series", 0, "change_24h")
+    water = station.dig("snow_water_equivalent_series", 0)
+    assert_equal "current_unreportable", water["status"]
+    assert_nil water.dig("latest", "value")
+    assert_equal "missing_field", water.dig("latest", "value_status")
+    assert_equal 5.0, water.dig("last_reportable", "value")
+  end
+
+  test "database errors return an unavailable response without internal details" do
+    Snotel::MobileSummary.stubs(:call).raises(ActiveRecord::StatementInvalid, "private diagnostic")
+    assert_equal "observations_unavailable", fetch["error"]
+    assert_response :service_unavailable
+    refute_includes response.body, "private diagnostic"
+  end
+
+  test "query count is bounded as stations and series grow" do
+    observation(value: 1)
+    count_queries = lambda do
+      count = 0
+      callback = ->(_name, _start, _finish, _id, payload) { count += 1 if payload[:sql].match?(/\b(?:snotel_|resort_snotel)/i) && !payload[:cached] }
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { fetch }
+      count
+    end
+    initial = count_queries.call
+    3.times do |i|
+      other = station(110 + i)
+      3.times { |n| observation(station: other, ordinal: n + 1, value: n) }
+    end
+    assert_equal initial, count_queries.call
+    assert_operator initial, :<=, 2
+  end
+end
