@@ -54,7 +54,9 @@ module Snotel
                a.value_status AS anchor_value_status, a.canonical_numerator AS anchor_num,
                a.canonical_denominator AS anchor_den,
                b.observed_at AS baseline_at, b.canonical_numerator AS baseline_num,
-               b.canonical_denominator AS baseline_den
+               b.canonical_denominator AS baseline_den,
+               b12.observed_at AS baseline_12_at, b12.canonical_numerator AS baseline_12_num,
+               b12.canonical_denominator AS baseline_12_den
         FROM latest l
         LEFT JOIN reportable a ON (a.snotel_station_id, a.element_code, a.ordinal, a.height_depth_key, a.period_ref)
           = (l.snotel_station_id, l.element_code, l.ordinal, l.height_depth_key, l.period_ref)
@@ -63,6 +65,11 @@ module Snotel
           AND b.observed_at = l.observed_at - INTERVAL '24 hours'
           AND b.reportable = TRUE AND b.canonical_unit = 'mm'
           AND b.canonical_numerator IS NOT NULL AND b.canonical_denominator > 0
+        LEFT JOIN observations b12 ON (b12.snotel_station_id, b12.element_code, b12.ordinal, b12.height_depth_key, b12.period_ref)
+          = (l.snotel_station_id, l.element_code, l.ordinal, l.height_depth_key, l.period_ref)
+          AND b12.observed_at = l.observed_at - INTERVAL '12 hours'
+          AND b12.reportable = TRUE AND b12.canonical_unit = 'mm'
+          AND b12.canonical_numerator IS NOT NULL AND b12.canonical_denominator > 0
         ORDER BY l.snotel_station_id, l.element_code, l.ordinal, l.height_depth_key, l.period_ref
       SQL
       SnotelObservation.connection.select_all(sql).to_a
@@ -82,7 +89,10 @@ module Snotel
         status: current ? "available" : "current_unreportable",
         latest: { value: value, unit: "in", observed_at: row["latest_at"], quality: row["latest_quality"], value_status: row["latest_value_status"] },
         last_reportable: last_reportable(row, current) }
-      result[:change_24h] = change(row, value) if row["element_code"] == "SNWD"
+      if row["element_code"] == "SNWD"
+        result[:change_12h] = change(row, value, "baseline_12")
+        result[:change_24h] = change(row, value, "baseline")
+      end
       result
     end
 
@@ -93,11 +103,11 @@ module Snotel
         quality: row["anchor_quality"], value_status: row["anchor_value_status"] }
     end
 
-    def change(row, current_value)
-      return nil if current_value.nil? || row["baseline_at"].nil?
+    def change(row, current_value, baseline)
+      return nil if current_value.nil? || row["#{baseline}_at"].nil?
 
-      { value: current_value - inches(row["baseline_num"], row["baseline_den"]), unit: "in",
-        from_at: row["baseline_at"], to_at: row["latest_at"] }
+      { value: current_value - inches(row["#{baseline}_num"], row["#{baseline}_den"]), unit: "in",
+        from_at: row["#{baseline}_at"], to_at: row["latest_at"] }
     end
 
     def inches(numerator, denominator)

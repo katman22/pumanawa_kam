@@ -150,10 +150,47 @@ class Api::V1::SnowObservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 2, 3, 4 ], series.map { |row| row.dig("series", "ordinal") }
   end
 
+  test "exact 12 hour differences preserve sign, zero, units and measurement times" do
+    [ [ 1, 42, 40 ], [ 2, 38, 40 ], [ 3, 40, 40 ] ].each do |ordinal, current, old|
+      observation(ordinal: ordinal, at: NOW, value: current)
+      observation(ordinal: ordinal, at: NOW - 12.hours, value: old)
+    end
+    observation(ordinal: 4, value: 7)
+    observation(ordinal: 1, at: NOW - 24.hours, value: 39)
+    observation(element: "WTEQ", value: 5)
+
+    body = fetch
+    assert_response :success
+    assert_equal 1, body["schema_version"]
+    series = body.dig("stations", 0, "snow_depth_series")
+    assert_equal [ 2.0, -2.0, 0.0, nil ], series.map { |row| row["change_12h"]&.fetch("value") }
+    assert_equal "in", series[0].dig("change_12h", "unit")
+    assert_equal NOW - 12.hours, Time.iso8601(series[0].dig("change_12h", "from_at"))
+    assert_equal NOW, Time.iso8601(series[0].dig("change_12h", "to_at"))
+    assert_equal 3.0, series[0].dig("change_24h", "value")
+    refute body.dig("stations", 0, "snow_water_equivalent_series", 0).key?("change_12h")
+  end
+
+  test "12 hour baseline must be exact, reportable and belong to the same sensor series" do
+    observation(ordinal: 1, at: NOW, value: 40)
+    baseline = observation(ordinal: 1, at: NOW - 12.hours, value: 38)
+    revise(baseline, value: 38, reportable: false)
+    observation(ordinal: 2, at: NOW, value: 40)
+    observation(ordinal: 2, at: NOW - 12.hours + 1.minute, value: 38)
+    observation(ordinal: 3, at: NOW, value: 40)
+    observation(ordinal: 4, at: NOW - 12.hours, value: 38)
+
+    rows = fetch.dig("stations", 0, "snow_depth_series")
+    assert_nil rows[0]["change_12h"]
+    assert_nil rows[1]["change_12h"]
+    assert_nil rows[2]["change_12h"]
+  end
+
   test "latest unreportable revision is not replaced by history or a depth change" do
     current = observation(value: 40)
     revise(current, value: nil, reportable: false, status: "null")
     observation(at: NOW - 1.hour, value: 39)
+    observation(at: NOW - 12.hours, value: 37)
     observation(at: NOW - 24.hours, value: 35)
     reading = fetch.dig("stations", 0, "snow_depth_series", 0)
     assert_equal "current_unreportable", reading["status"]
@@ -161,6 +198,7 @@ class Api::V1::SnowObservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "null", reading.dig("latest", "value_status")
     assert_equal 39.0, reading.dig("last_reportable", "value")
     assert_nil reading["change_24h"]
+    assert_nil reading["change_12h"]
   end
 
   test "non-reportable exact baseline is not used and water series has independent current status" do
