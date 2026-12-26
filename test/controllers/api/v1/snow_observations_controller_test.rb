@@ -6,6 +6,7 @@ class Api::V1::SnowObservationsControllerTest < ActionDispatch::IntegrationTest
   setup do
     travel_to NOW
     @user = User.create!(role: "user", status: "active")
+    @snapshot = @user.entitlement_snapshots.create!(active: true, tier: "standard", version: 2, features: [], source: {})
     @resort = Resort.create!(resort_name: "Example", slug: "example", latitude: 40, longitude: -111)
     @station = station(101)
     HTTParty.stubs(:get).raises("unexpected provider request")
@@ -47,16 +48,52 @@ class Api::V1::SnowObservationsControllerTest < ActionDispatch::IntegrationTest
     response.parsed_body
   end
 
-  test "free and subscribed users receive the same station observations without home selection" do
+  test "only standard pro and premium receive station observations without home selection" do
     observation(value: 0)
-    body = fetch
+    @snapshot.update!(active: false, tier: "free")
+    assert_equal "standard_subscription_required", fetch["error"]
+    assert_response :forbidden
+    %w[standard pro premium].each do |tier|
+      @snapshot.update!(active: true, tier: tier)
+      body = fetch
+      assert_response :success
+      assert_equal "private, no-store", response.headers["Cache-Control"]
+      assert_equal 1, body["schema_version"]
+      assert_equal 0.0, body.dig("stations", 0, "snow_depth_series", 0, "latest", "value")
+      assert_equal "NRCS SNOTEL", body.dig("stations", 0, "source")
+    end
+  end
+
+  test "free access does not query observations" do
+    @snapshot.update!(active: false, tier: "free")
+    Snotel::MobileSummary.expects(:call).never
+    fetch
+    assert_response :forbidden
+  end
+
+  test "an inactive paid entitlement does not grant station access" do
+    @snapshot.update!(active: false, tier: "standard")
+    Snotel::MobileSummary.expects(:call).never
+    fetch
+    assert_response :forbidden
+  end
+
+  test "active standard override on a free snapshot grants access and expiry removes it" do
+    @snapshot.update!(active: false, tier: "free")
+    override = @user.entitlement_overrides.create!(entitlement: "standard", starts_at: NOW - 1.hour, ends_at: NOW + 1.hour)
+    fetch
     assert_response :success
-    assert_equal "private, no-store", response.headers["Cache-Control"]
-    assert_equal 1, body["schema_version"]
-    assert_equal 0.0, body.dig("stations", 0, "snow_depth_series", 0, "latest", "value")
-    assert_equal "NRCS SNOTEL", body.dig("stations", 0, "source")
-    @user.entitlement_snapshots.create!(active: true, tier: "pro", version: 2, features: [], source: {})
-    assert_equal body["stations"], fetch["stations"]
+    override.update!(ends_at: NOW)
+    fetch
+    assert_response :forbidden
+  end
+
+  test "entitlement resolver failure does not expose observations" do
+    Entitlements::Resolver.stubs(:call).returns(ServiceResult.new(success: false, value: { private: "private diagnostic" }))
+    Snotel::MobileSummary.expects(:call).never
+    assert_equal "entitlements_unavailable", fetch["error"]
+    assert_response :service_unavailable
+    refute_includes response.body, "private diagnostic"
   end
 
   test "authentication, inactive accounts and missing resorts" do
