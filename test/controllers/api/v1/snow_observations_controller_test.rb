@@ -127,6 +127,18 @@ class Api::V1::SnowObservationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal (NOW - 2.hours).iso8601(3), Time.iso8601(water["observed_at"]).utc.iso8601(3)
   end
 
+  test "station location description is returned when present and null when absent" do
+    @station.update!(location_description: "Near the upper lift")
+    station(102)
+
+    body = fetch
+    assert_response :success
+    assert_equal 1, body["schema_version"]
+    assert_equal "Near the upper lift", body.dig("stations", 0, "location_description")
+    assert body.dig("stations", 1).key?("location_description")
+    assert_nil body.dig("stations", 1, "location_description")
+  end
+
   test "exact 24 hour differences preserve positive negative and zero; missing is null" do
     [ [ 1, 42, 40 ], [ 2, 38, 40 ], [ 3, 40, 40 ] ].each do |ordinal, current, old|
       observation(ordinal: ordinal, at: NOW, value: current)
