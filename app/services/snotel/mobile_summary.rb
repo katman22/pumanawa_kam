@@ -69,7 +69,7 @@ module Snotel
     end
 
     def station_payload(station, rows)
-      { id: station.id, name: station.name, triplet: station.station_triplet,
+      { id: station.id, name: station.name, triplet: station.station_triplet, location_description: station.location_description,
         elevation: station.elevation_feet && { value: station.elevation_feet.to_f, unit: "ft" }, source: "NRCS SNOTEL",
         snow_depth_series: rows.select { |row| row["element_code"] == "SNWD" }.map { |row| series_payload(row) },
         snow_water_equivalent_series: rows.select { |row| row["element_code"] == "WTEQ" }.map { |row| series_payload(row) } }
